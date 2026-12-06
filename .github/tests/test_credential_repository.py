@@ -96,3 +96,48 @@ async def test_repository_clear_removes_persisted_secrets() -> None:
     await repository.async_clear()
     assert store.data is None
     assert repository.list_all() == []
+
+
+@pytest.mark.asyncio
+async def test_repository_reads_legacy_totp_entries_without_a_type_field() -> None:
+    store = MemoryStore()
+    store.data = {
+        "tokens": [
+            {
+                "token_id": "legacy",
+                "user_id": "user-1",
+                "label": "Older key",
+                "secret_b32": "JBSWY3DPEHPK3PXP",
+            }
+        ]
+    }
+    repository = TotpCredentialRepository(hass=None, store=store)
+    await repository.async_load()
+
+    credential = repository.list_for_user("user-1")[0]
+    assert credential.credential_type == "totp"
+    assert credential.secret_b32 == "JBSWY3DPEHPK3PXP"
+
+
+@pytest.mark.asyncio
+async def test_repository_round_trips_yubico_otp_without_a_shared_secret() -> None:
+    store = MemoryStore()
+    repository = TotpCredentialRepository(hass=None, store=store)
+    credential = TotpCredential(
+        token_id="yubico-1",
+        user_id="user-1",
+        label="Older YubiKey",
+        secret_b32=None,
+        credential_type="yubico_otp",
+        public_id="cccccccccccc",
+    )
+    await repository.async_add(credential)
+
+    reloaded = TotpCredentialRepository(hass=None, store=store)
+    await reloaded.async_load()
+    restored = reloaded.list_for_user("user-1")[0]
+    assert restored.credential_type == "yubico_otp"
+    assert restored.secret_b32 is None
+    assert restored.public_id == "cccccccccccc"
+    assert store.data is not None
+    assert store.data["tokens"][0]["secret_b32"] is None

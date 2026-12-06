@@ -1,8 +1,8 @@
 <!-- header:begin (generated from project metadata) -->
 <h1 align="center">
-  <img src="https://raw.githubusercontent.com/seb5594/hass-yubikey_totp_mfa_auth-integration/main/custom_components/yubikey_totp_mfa/brand/logo.png" alt="YubiKey TOTP MFA Authentication" width="320" height="160">
+  <img src="https://raw.githubusercontent.com/seb5594/hass-yubikey_totp_mfa_auth-integration/main/custom_components/yubikey_totp_mfa/brand/logo.png" alt="YubiKey OTP MFA Authentication" width="320" height="160">
   <br>
-  YubiKey TOTP MFA Authentication
+  YubiKey OTP MFA Authentication
 </h1>
 
 <p align="center">
@@ -21,27 +21,27 @@
 
 ## What it does
 
-Want to use a YubiKey you already have to protect your Home Assistant sign-in? This integration adds **YubiKey OATH-TOTP** to Home Assistant's own multi-factor authentication (MFA) screen. Your password stays the first step; the key's current one-time code is the second.
+Want to use a YubiKey you already have to protect your Home Assistant sign-in? This integration adds two YubiKey methods to Home Assistant's own multi-factor authentication (MFA) screen: **OATH-TOTP** (the familiar 6- or 8-digit code) and **Yubico OTP** (the 44-character code older keys type when touched). Your password stays the first step; your key's one-time code is the second.
 
-The credential lives on your YubiKey. **Yubico Authenticator** reads it over USB or NFC and shows the current code. Home Assistant checks that code locally; it never needs a USB or NFC connection to the key.
+OATH-TOTP stays local: **Yubico Authenticator** reads the credential over USB or NFC, shows a short code, and Home Assistant checks it on the spot. The older 44-character Yubico OTP works differently: Home Assistant sends that one-time code to **YubiCloud over HTTPS** to validate it. Neither method needs Home Assistant to have a USB or NFC connection to the key.
 
 ## Quick setup
 
 1. On Home Assistant **2026.11 or later**, add the repository from the built-in Marketplace. On older versions, use the HACS button above or add it under **HACS → Integrations → Custom repositories** with the **Integration** category.
-2. Open **Settings → Devices & services → Add integration** and choose **YubiKey TOTP MFA Authentication**. The defaults work with most YubiKeys, so you can leave the options alone for now.
-3. Go to **Profile → Security → Multi-factor authentication modules** and enable **YubiKey TOTP**.
-4. Open **Yubico Authenticator**, scan the QR code, and save the credential to your YubiKey. If scanning is awkward, enter the setup key shown below the QR code.
-5. Enter the current code from Yubico Authenticator to finish. That's it.
+2. Open **Settings → Devices & services → Add integration** and choose **YubiKey OTP MFA Authentication**. The defaults enable offline OATH-TOTP and work for most keys.
+3. If your key types a 44-character OTP when touched, open the integration options and enable Yubico OTP. Add the client ID and API key from [Yubico's API key page](https://upgrade.yubico.com/getapikey/). The key's OTP slot must be provisioned for YubiCloud; a key set up for a private validation server will not work with YubiCloud.
+4. Go to **Profile → Security → Multi-factor authentication modules** and enable **YubiKey MFA**.
+5. Add a key and pick your method: scan the QR code into Yubico Authenticator for OATH-TOTP, or touch your YubiCloud-provisioned OTP key and enter all 44 characters. That's it.
 
 Want a spare? Leave **Allow multiple YubiKeys** enabled and enroll the second key as its own credential.
 
 ## What sign-in looks like
 
 1. Sign in with your usual Home Assistant password.
-2. Open Yubico Authenticator with your key connected or nearby and read the current code.
-3. Enter that code on the Home Assistant sign-in screen.
+2. For OATH-TOTP, read the current 6- or 8-digit code in Yubico Authenticator. For Yubico OTP, touch the key and let it type its full 44-character code.
+3. Enter the code on the Home Assistant sign-in screen. YubiCloud checks only the 44-character Yubico OTP; short OATH codes stay local.
 
-Home Assistant does not talk to the key during sign-in. It verifies the code itself. MFA is not applied to trusted-network sign-ins.
+MFA is not applied to trusted-network sign-ins.
 
 ## Settings
 
@@ -56,6 +56,7 @@ You can change these in the integration options at any time:
 | Clock tolerance | 1 step | Allows a small clock difference of about 30 seconds. |
 | Multiple keys | On | Lets each user add a spare key. |
 | Failed attempts | 5 | Incorrect codes trigger a temporary, gradually increasing lockout. |
+| Yubico OTP | Off | Enables validation of touch-triggered 44-character OTPs through YubiCloud. Requires a Yubico client ID and API key. |
 
 Keep Home Assistant's clock in sync. If a code keeps failing, check the clock on both Home Assistant and the device running Yubico Authenticator.
 
@@ -71,9 +72,9 @@ These are administrator tools. On older Core releases without service responses,
 
 ## Keep your key safe
 
-The QR code and setup key contain the shared TOTP secret. Treat them like a password and close the setup flow once enrollment is finished. Enroll a spare key before you need one. Disabling YubiKey TOTP for a user deletes all of that user's enrolled keys, so keep another working sign-in method available.
+The QR code and setup key contain the shared TOTP secret. Treat them like a password and close the setup flow once enrollment is finished. A Yubico OTP credential stores its public key ID, not its private OTP secret. Enroll a spare key before you need one. Disabling YubiKey MFA for a user deletes all of that user's enrolled keys, so keep another working sign-in method available.
 
-Home Assistant stores credentials and replay counters in its private `.storage` area. This integration does not encrypt that file; protect your configuration directory and backups. Token-list responses contain labels and metadata only, never the TOTP secret.
+Home Assistant stores TOTP credentials, the YubiCloud API key, and replay counters in its `.storage` configuration. Home Assistant does not encrypt these files; protect your configuration directory and backups. Token-list responses contain labels and metadata only, never the TOTP secret or API key. When you use Yubico OTP, its 44-character one-time code is sent to Yubico over HTTPS for validation. The API key remains in Home Assistant and signs the request and response checks.
 
 ## Compatibility
 

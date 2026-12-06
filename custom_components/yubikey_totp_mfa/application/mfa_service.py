@@ -5,19 +5,24 @@ from __future__ import annotations
 import asyncio
 import secrets
 import time
+from collections.abc import Callable
 from math import ceil
-from typing import Callable, Protocol
+from typing import Protocol
 
 from ..domain import (
+    MfaCredentialAlreadyEnrolledError,
     MfaDomainError,
     MfaLockoutError,
+    MfaVerifierUnavailableError,
     PendingEnrollment,
     TotpConfig,
     TotpCredential,
     build_otpauth_uri,
     generate_base32_secret,
+    normalize_yubico_otp,
     render_qr_data_uri,
     verify_totp_code,
+    yubico_public_id,
 )
 
 _MAX_LOCKOUT_SECONDS = 3600
@@ -30,20 +35,33 @@ class CredentialStoreProtocol(Protocol):
     def list_all(self) -> list[TotpCredential]: ...
     async def async_add(self, credential: TotpCredential) -> None: ...
     async def async_mark_verified(self, token_id: str, verified_step: int) -> None: ...
+    async def async_mark_used(self, token_id: str) -> None: ...
     async def async_remove(self, token_id: str, user_id: str | None = None) -> bool: ...
 
 
+class YubicoOtpVerifierProtocol(Protocol):
+    """Port implemented by the infrastructure YubiCloud adapter."""
+
+    async def async_verify(
+        self,
+        value: str,
+        expected_public_id: str | None = None,
+    ) -> bool: ...
+
+
 class TotpMfaService:
-    """Coordinates enrollment, verification, replay protection & rate limiting."""
+    """Coordinate enrollment, verification, replay protection & rate limiting."""
 
     def __init__(
         self,
         repository: CredentialStoreProtocol,
         config: TotpConfig,
+        yubico_verifier: YubicoOtpVerifierProtocol | None = None,
         monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
         self._repo = repository
         self.config = config
+        self._yubico_verifier = yubico_verifier
         self._monotonic = monotonic
         self._pending: dict[str, PendingEnrollment] = {}
         self._failed_attempts: dict[str, int] = {}
@@ -113,6 +131,35 @@ class TotpMfaService:
             self._pending.pop(enrollment_id, None)
             raise MfaDomainError("Multiple YubiKey TOTP tokens per user are disabled.")
 
+        yubico_otp = normalize_yubico_otp(code)
+        if yubico_otp is not None:
+            public_id = yubico_public_id(yubico_otp)
+            if any(
+                token.credential_type == "yubico_otp" and token.public_id == public_id
+                for token in self._repo.list_all()
+            ):
+                raise MfaCredentialAlreadyEnrolledError(
+                    "This Yubico OTP key is already enrolled."
+                )
+            if self._yubico_verifier is None:
+                raise MfaVerifierUnavailableError(
+                    "Yubico OTP validation is not configured."
+                )
+            if not await self._yubico_verifier.async_verify(yubico_otp):
+                raise MfaDomainError("Invalid verification code from YubiKey.")
+
+            self._pending.pop(enrollment_id, None)
+            credential = TotpCredential(
+                token_id=secrets.token_urlsafe(12),
+                user_id=user_id,
+                label=label.strip() or "YubiKey",
+                secret_b32=None,
+                credential_type="yubico_otp",
+                public_id=public_id,
+            )
+            await self._repo.async_add(credential)
+            return credential
+
         ts = time.time() if now_unix is None else now_unix
         matched_step = verify_totp_code(
             secret_b32=pending.secret_b32,
@@ -137,6 +184,7 @@ class TotpMfaService:
             period=pending.period,
             algorithm=pending.algorithm,
             last_verified_step=matched_step,
+            credential_type="totp",
         )
         await self._repo.async_add(credential)
         return credential
@@ -147,7 +195,7 @@ class TotpMfaService:
         code: str,
         now_unix: float | None = None,
     ) -> bool:
-        """Verify a TOTP code against any enrolled YubiKey for the given user."""
+        """Verify either a TOTP or Yubico OTP code against the user's enrolled keys."""
         async with self._lock_for_user(user_id):
             return await self._verify_user_code_locked(user_id, code, now_unix)
 
@@ -170,8 +218,33 @@ class TotpMfaService:
         if not tokens:
             return False
 
+        yubico_otp = normalize_yubico_otp(code)
+        if yubico_otp is not None:
+            for token in tokens:
+                if (
+                    token.credential_type != "yubico_otp"
+                    or token.public_id is None
+                    or token.public_id != yubico_public_id(yubico_otp)
+                ):
+                    continue
+                if self._yubico_verifier is None:
+                    raise MfaVerifierUnavailableError(
+                        "Yubico OTP validation is not configured."
+                    )
+                if await self._yubico_verifier.async_verify(
+                    yubico_otp,
+                    expected_public_id=token.public_id,
+                ):
+                    self._clear_user_failures(user_id)
+                    await self._repo.async_mark_used(token.token_id)
+                    return True
+                break
+            return self._record_failure(user_id)
+
         ts = time.time() if now_unix is None else now_unix
         for token in tokens:
+            if token.credential_type != "totp" or token.secret_b32 is None:
+                continue
             matched_step = verify_totp_code(
                 secret_b32=token.secret_b32,
                 code=code,
@@ -183,12 +256,15 @@ class TotpMfaService:
                 last_verified_step=token.last_verified_step,
             )
             if matched_step is not None:
-                self._failed_attempts.pop(user_id, None)
-                self._locked_until.pop(user_id, None)
-                self._lockout_count.pop(user_id, None)
+                self._clear_user_failures(user_id)
                 await self._repo.async_mark_verified(token.token_id, matched_step)
                 return True
 
+        return self._record_failure(user_id)
+
+    def _record_failure(self, user_id: str) -> bool:
+        """Count a wrong submitted code and apply the existing bounded lockout policy."""
+        now_mono = self._monotonic()
         failures = self._failed_attempts.get(user_id, 0) + 1
         self._failed_attempts[user_id] = failures
         if failures >= self.config.max_attempts:
@@ -202,6 +278,11 @@ class TotpMfaService:
             self._locked_until[user_id] = now_mono + lockout_seconds
             self._failed_attempts[user_id] = 0
         return False
+
+    def _clear_user_failures(self, user_id: str) -> None:
+        self._failed_attempts.pop(user_id, None)
+        self._locked_until.pop(user_id, None)
+        self._lockout_count.pop(user_id, None)
 
     async def revoke_token(self, token_id: str, user_id: str | None = None) -> bool:
         return await self._repo.async_remove(token_id, user_id=user_id)

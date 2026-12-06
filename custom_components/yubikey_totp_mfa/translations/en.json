@@ -2,8 +2,8 @@
   "config": {
     "step": {
       "user": {
-        "title": "YubiKey TOTP Setup",
-        "description": "Set up YubiKey TOTP for Home Assistant. The defaults work with most keys; you can adjust them if needed.",
+        "title": "YubiKey MFA setup",
+        "description": "Use a YubiKey for Home Assistant sign-in with a short OATH-TOTP code, or enable Yubico OTP to use the 44-character code from an older key.",
         "data": {
           "issuer": "Name shown in Yubico Authenticator",
           "digits": "One-time code length",
@@ -12,7 +12,10 @@
           "skew_windows": "Clock difference to allow",
           "allow_multiple_tokens": "Let each user add a spare YubiKey",
           "max_attempts": "Failed codes before a lockout",
-          "lockout_seconds": "First lockout duration (seconds)"
+          "lockout_seconds": "First lockout duration (seconds)",
+          "yubico_otp_enabled": "Enable 44-character Yubico OTP",
+          "yubico_client_id": "YubiCloud client ID",
+          "yubico_api_key": "YubiCloud API key"
         },
         "data_description": {
           "issuer": "This name appears next to the credential in your authenticator app. Home Assistant is a good default.",
@@ -22,15 +25,20 @@
           "skew_windows": "Allow a small clock difference, measured in 30-second steps. The default allows one step.",
           "allow_multiple_tokens": "Turn this on to enroll a second key as a backup.",
           "max_attempts": "After this many incorrect codes, Home Assistant temporarily blocks MFA attempts.",
-          "lockout_seconds": "Repeated lockouts grow gradually, up to one hour."
+          "lockout_seconds": "Repeated lockouts grow gradually, up to one hour.",
+          "yubico_otp_enabled": "Turn this on only if you want to enroll a YubiKey's touch-triggered 44-character OTP. Six- or eight-digit OATH-TOTP works offline and needs no YubiCloud account.",
+          "yubico_client_id": "Get a client ID and API key at https://upgrade.yubico.com/getapikey/. This integration requires both so it can verify YubiCloud's signed responses.",
+          "yubico_api_key": "Saved in Home Assistant and used only to sign YubiCloud requests. The 44-character OTP itself is sent to Yubico over HTTPS for validation."
         }
       }
     },
     "error": {
-      "invalid_issuer": "Enter a name without colons; it appears in the authenticator app."
+        "invalid_issuer": "Enter a name without colons; it appears in the authenticator app.",
+        "invalid_yubico_client_id": "Enter the numeric client ID from your Yubico API credentials.",
+        "invalid_yubico_api_key": "Enter a valid Base64 API key from your Yubico API credentials."
     },
     "abort": {
-      "single_instance_allowed": "YubiKey TOTP MFA Authentication is already configured.",
+      "single_instance_allowed": "YubiKey OTP MFA Authentication is already configured.",
       "service_not_ready": "YubiKey TOTP is not ready yet. Reload the page and try again.",
       "max_tokens_reached": "This user cannot add another key with the current settings. Remove a key or ask an administrator to allow multiple YubiKeys."
     }
@@ -38,7 +46,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "YubiKey TOTP Options",
+        "title": "YubiKey MFA options",
         "data": {
           "issuer": "Name shown in Yubico Authenticator",
           "digits": "One-time code length",
@@ -47,7 +55,10 @@
           "skew_windows": "Clock difference to allow",
           "allow_multiple_tokens": "Let each user add a spare YubiKey",
           "max_attempts": "Failed codes before a lockout",
-          "lockout_seconds": "First lockout duration (seconds)"
+          "lockout_seconds": "First lockout duration (seconds)",
+          "yubico_otp_enabled": "Enable 44-character Yubico OTP",
+          "yubico_client_id": "YubiCloud client ID",
+          "yubico_api_key": "YubiCloud API key"
         },
         "data_description": {
           "issuer": "This name appears next to the credential in your authenticator app. Home Assistant is a good default.",
@@ -57,26 +68,31 @@
           "skew_windows": "Allow a small clock difference, measured in 30-second steps. The default allows one step.",
           "allow_multiple_tokens": "Turn this on to enroll a second key as a backup.",
           "max_attempts": "After this many incorrect codes, Home Assistant temporarily blocks MFA attempts.",
-          "lockout_seconds": "Repeated lockouts grow gradually, up to one hour."
+          "lockout_seconds": "Repeated lockouts grow gradually, up to one hour.",
+          "yubico_otp_enabled": "Turn this on only if you want to enroll a YubiKey's touch-triggered 44-character OTP. Six- or eight-digit OATH-TOTP works offline and needs no YubiCloud account.",
+          "yubico_client_id": "Get a client ID and API key at https://upgrade.yubico.com/getapikey/. This integration requires both so it can verify YubiCloud's signed responses.",
+          "yubico_api_key": "Leave this blank to keep your saved API key. Replace it to rotate the key. Disable Yubico OTP to remove the saved credentials."
         }
       }
     }
   },
   "mfa_setup": {
     "yubikey_totp_mfa": {
-      "title": "YubiKey TOTP",
+      "title": "YubiKey MFA",
       "step": {
         "init": {
-          "title": "Enroll your YubiKey",
-          "description": "Open [Yubico Authenticator]({yubico_authenticator_url}), scan the QR code, and save the credential to your YubiKey. You can also enter the setup key manually. Then enter the current code shown by Yubico Authenticator below.\n\n{qr_code}\n\nSetup key: `{code}`",
+          "title": "Add a YubiKey",
+          "description": "Choose one method:\n\n**OATH-TOTP (6 or 8 digits):** Open [Yubico Authenticator]({yubico_authenticator_url}), scan the QR code below, save the credential to your key, and enter its current short code. You can enter the setup key manually if needed.\n\n**Yubico OTP (44 characters):** First enable YubiCloud validation in this integration's options and add your Yubico client ID and API key. Then touch a key with its YubiCloud-provisioned Yubico OTP slot and enter the full 44-character output. Home Assistant sends that one-time code to Yubico over HTTPS for validation.\n\n{qr_code}\n\nSetup key: `{code}`",
           "data": {
             "label": "Key name",
-            "code": "Verification code"
+            "code": "One-time code (6/8 digits or 44 characters)"
           }
         }
       },
       "error": {
-        "invalid_code": "That code did not match. Check the YubiKey's clock and enter the current code shown in Yubico Authenticator."
+        "invalid_code": "That code did not match. For Yubico OTP, touch the key again for a fresh code; for OATH-TOTP, check the clock and enter its current code.",
+        "key_already_enrolled": "This YubiKey is already enrolled for another Home Assistant user.",
+        "verification_service_unavailable": "YubiCloud could not validate the key. Check your internet connection and the client ID/API key in this integration's options, then try again."
       }
     }
   }

@@ -12,6 +12,7 @@ from custom_components.yubikey_totp_mfa.application.mfa_service import TotpMfaSe
 from custom_components.yubikey_totp_mfa.domain import (
     MfaDomainError,
     MfaLockoutError,
+    MfaVerifierUnavailableError,
     TotpConfig,
     TotpCredential,
     build_otpauth_uri,
@@ -42,6 +43,10 @@ class InMemoryTotpRepo:
         if token_id in self.items:
             self.items[token_id].last_verified_step = verified_step
 
+    async def async_mark_used(self, token_id: str) -> None:
+        if token_id in self.items:
+            self.items[token_id].last_used_at = "used"
+
     async def async_remove(self, token_id: str, user_id: str | None = None) -> bool:
         tok = self.items.get(token_id)
         if tok is None or (user_id is not None and tok.user_id != user_id):
@@ -50,11 +55,32 @@ class InMemoryTotpRepo:
         return True
 
 
+class StubYubicoVerifier:
+    """Deterministic YubiCloud adapter double for application tests."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, str | None]] = []
+        self.error: Exception | None = None
+        self.result = True
+
+    async def async_verify(
+        self,
+        value: str,
+        expected_public_id: str | None = None,
+    ) -> bool:
+        self.calls.append((value, expected_public_id))
+        if self.error is not None:
+            raise self.error
+        return self.result
+
+
 def test_rfc6238_known_test_vector() -> None:
     """Verify RFC 6238 Appendix B SHA1 test vector (94287082 at T=59)."""
     # ASCII "12345678901234567890" -> Base32 "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
     secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
-    code, step = generate_totp_code(secret, timestamp=59, period=30, digits=8, algorithm="SHA1")
+    code, step = generate_totp_code(
+        secret, timestamp=59, period=30, digits=8, algorithm="SHA1"
+    )
     assert step == 1
     assert code == "94287082"
 
@@ -64,21 +90,29 @@ def test_replay_protection_and_clock_skew() -> None:
     code_t10, _ = generate_totp_code(secret, timestamp=300, period=30, digits=6)
 
     # First verification succeeds at timestamp=305 (same step 10)
-    step = verify_totp_code(secret, code_t10, timestamp=305, skew_windows=1, last_verified_step=-1)
+    step = verify_totp_code(
+        secret, code_t10, timestamp=305, skew_windows=1, last_verified_step=-1
+    )
     assert step == 10
 
     # Immediate replay within same window must fail
-    replay = verify_totp_code(secret, code_t10, timestamp=310, skew_windows=1, last_verified_step=10)
+    replay = verify_totp_code(
+        secret, code_t10, timestamp=310, skew_windows=1, last_verified_step=10
+    )
     assert replay is None
 
     # Next window code succeeds
     code_t11, _ = generate_totp_code(secret, timestamp=330, period=30, digits=6)
-    next_step = verify_totp_code(secret, code_t11, timestamp=332, skew_windows=1, last_verified_step=10)
+    next_step = verify_totp_code(
+        secret, code_t11, timestamp=332, skew_windows=1, last_verified_step=10
+    )
     assert next_step == 11
 
 
 def test_otpauth_uri_and_qr_svg_generation() -> None:
-    uri = build_otpauth_uri("JBSWY3DPEHPK3PXP", account_name="seb5594", issuer="Home Assistant")
+    uri = build_otpauth_uri(
+        "JBSWY3DPEHPK3PXP", account_name="seb5594", issuer="Home Assistant"
+    )
     assert uri.startswith("otpauth://totp/Home%20Assistant:seb5594?")
     data_uri = render_qr_data_uri(uri)
     assert data_uri.startswith("data:image/svg+xml;base64,")
@@ -104,11 +138,16 @@ async def test_enrollment_multi_yubikey_and_lockout() -> None:
     assert svc.has_enrolled_tokens("user-1") is True
 
     # Replay of enrollment code on login must fail
-    assert await svc.verify_user_code("user-1", valid_code, now_unix=1_700_000_005) is False
+    assert (
+        await svc.verify_user_code("user-1", valid_code, now_unix=1_700_000_005)
+        is False
+    )
 
     # Next window code succeeds
     next_code, _ = generate_totp_code(pending.secret_b32, timestamp=1_700_000_030)
-    assert await svc.verify_user_code("user-1", next_code, now_unix=1_700_000_030) is True
+    assert (
+        await svc.verify_user_code("user-1", next_code, now_unix=1_700_000_030) is True
+    )
 
     # Trigger lockout after 3 invalid attempts
     for _ in range(3):
@@ -118,8 +157,13 @@ async def test_enrollment_multi_yubikey_and_lockout() -> None:
         await svc.verify_user_code("user-1", "111111", now_unix=1_700_000_061)
 
     svc.reset_lockout("user-1")
-    code_after_reset, _ = generate_totp_code(pending.secret_b32, timestamp=1_700_000_090)
-    assert await svc.verify_user_code("user-1", code_after_reset, now_unix=1_700_000_090) is True
+    code_after_reset, _ = generate_totp_code(
+        pending.secret_b32, timestamp=1_700_000_090
+    )
+    assert (
+        await svc.verify_user_code("user-1", code_after_reset, now_unix=1_700_000_090)
+        is True
+    )
 
 
 def test_rfc6238_sha256_and_sha512_vectors() -> None:
@@ -151,16 +195,16 @@ def test_secret_generation_has_160_bits_and_no_padding() -> None:
     ("timestamp", "period"),
     [(-1, 30), (30, 0), (30, -1)],
 )
-def test_generation_rejects_invalid_time_parameters(timestamp: int, period: int) -> None:
+def test_generation_rejects_invalid_time_parameters(
+    timestamp: int, period: int
+) -> None:
     with pytest.raises(MfaDomainError):
         generate_totp_code("JBSWY3DPEHPK3PXP", timestamp, period=period)
 
 
 @pytest.mark.parametrize("code", ["１２３４５６", "12x456", "12345", "1234567"])
 def test_verification_rejects_malformed_codes(code: str) -> None:
-    assert verify_totp_code(
-        "JBSWY3DPEHPK3PXP", code, timestamp=1_700_000_000
-    ) is None
+    assert verify_totp_code("JBSWY3DPEHPK3PXP", code, timestamp=1_700_000_000) is None
 
 
 def test_otpauth_uri_encodes_label_and_issuer() -> None:
@@ -217,9 +261,7 @@ async def test_invalid_enrollment_code_does_not_consume_or_store_secret() -> Non
         )
     assert repo.list_for_user("user-1") == []
 
-    valid_code, _ = generate_totp_code(
-        pending.secret_b32, timestamp=1_700_000_000
-    )
+    valid_code, _ = generate_totp_code(pending.secret_b32, timestamp=1_700_000_000)
     credential = await service.complete_enrollment(
         pending.enrollment_id,
         "user-1",
@@ -232,13 +274,9 @@ async def test_invalid_enrollment_code_does_not_consume_or_store_secret() -> Non
 @pytest.mark.asyncio
 async def test_enrollment_is_user_scoped_and_respects_single_key_policy() -> None:
     repo = InMemoryTotpRepo()
-    service = TotpMfaService(
-        repo, TotpConfig(allow_multiple_tokens=False)
-    )
+    service = TotpMfaService(repo, TotpConfig(allow_multiple_tokens=False))
     pending = service.begin_enrollment("user-1", "sebastian")
-    valid_code, _ = generate_totp_code(
-        pending.secret_b32, timestamp=1_700_000_000
-    )
+    valid_code, _ = generate_totp_code(pending.secret_b32, timestamp=1_700_000_000)
     with pytest.raises(MfaDomainError):
         await service.complete_enrollment(
             pending.enrollment_id,
@@ -331,3 +369,81 @@ async def test_concurrent_verification_cannot_replay_a_code() -> None:
         service.verify_user_code("user-1", code, now_unix=timestamp),
     )
     assert sorted(results) == [False, True]
+
+
+@pytest.mark.asyncio
+async def test_44_character_yubico_otp_enrollment_and_login() -> None:
+    repo = InMemoryTotpRepo()
+    verifier = StubYubicoVerifier()
+    service = TotpMfaService(repo, TotpConfig(), yubico_verifier=verifier)
+    pending = service.begin_enrollment("user-1", "sebastian")
+    yubico_otp = "C" * 44
+
+    credential = await service.complete_enrollment(
+        pending.enrollment_id,
+        "user-1",
+        yubico_otp,
+        label="Legacy YubiKey",
+    )
+
+    assert credential.credential_type == "yubico_otp"
+    assert credential.secret_b32 is None
+    assert credential.public_id == "c" * 12
+    assert "secret_b32" not in credential.to_public_dict()
+    assert verifier.calls == [("c" * 44, None)]
+    assert await service.verify_user_code("user-1", "c" * 44) is True
+    assert verifier.calls[-1] == ("c" * 44, "c" * 12)
+    assert repo.items[credential.token_id].last_used_at == "used"
+
+    # The key's public ID binds the credential to this YubiKey and HA user.
+    call_count = len(verifier.calls)
+    assert await service.verify_user_code("user-2", "c" * 44) is False
+    assert await service.verify_user_code("user-1", "d" * 44) is False
+    assert len(verifier.calls) == call_count
+
+
+@pytest.mark.asyncio
+async def test_yubico_otp_public_id_cannot_be_enrolled_twice() -> None:
+    repo = InMemoryTotpRepo()
+    service = TotpMfaService(repo, TotpConfig(), yubico_verifier=StubYubicoVerifier())
+    first = service.begin_enrollment("user-1", "one")
+    await service.complete_enrollment(first.enrollment_id, "user-1", "c" * 44)
+
+    second = service.begin_enrollment("user-2", "two")
+    with pytest.raises(MfaDomainError, match="already enrolled"):
+        await service.complete_enrollment(second.enrollment_id, "user-2", "c" * 44)
+    assert len(repo.list_all()) == 1
+
+
+@pytest.mark.asyncio
+async def test_yubicloud_outage_does_not_count_as_a_bad_login_attempt() -> None:
+    repo = InMemoryTotpRepo()
+    verifier = StubYubicoVerifier()
+    service = TotpMfaService(
+        repo,
+        TotpConfig(max_attempts=1),
+        yubico_verifier=verifier,
+    )
+    pending = service.begin_enrollment("user-1", "sebastian")
+    credential = await service.complete_enrollment(
+        pending.enrollment_id, "user-1", "c" * 44
+    )
+
+    verifier.error = MfaVerifierUnavailableError("offline")
+    with pytest.raises(MfaVerifierUnavailableError):
+        await service.verify_user_code("user-1", "c" * 44)
+
+    verifier.error = None
+    assert await service.verify_user_code("user-1", "c" * 44) is True
+    assert credential.token_id in repo.items
+
+
+@pytest.mark.asyncio
+async def test_yubico_otp_cannot_be_enrolled_without_yubicloud_configuration() -> None:
+    repo = InMemoryTotpRepo()
+    service = TotpMfaService(repo, TotpConfig())
+    pending = service.begin_enrollment("user-1", "sebastian")
+
+    with pytest.raises(MfaVerifierUnavailableError):
+        await service.complete_enrollment(pending.enrollment_id, "user-1", "c" * 44)
+    assert repo.list_for_user("user-1") == []

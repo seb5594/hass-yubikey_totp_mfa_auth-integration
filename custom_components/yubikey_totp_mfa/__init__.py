@@ -14,6 +14,9 @@ from .const import (
     CONF_MAX_ATTEMPTS,
     CONF_PERIOD,
     CONF_SKEW_WINDOWS,
+    CONF_YUBICO_API_KEY,
+    CONF_YUBICO_CLIENT_ID,
+    CONF_YUBICO_OTP_ENABLED,
     DATA_MODULE,
     DATA_REPOSITORY,
     DATA_SERVICE,
@@ -32,6 +35,7 @@ from .const import (
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
+
     from .application import TotpMfaService
     from .domain import TotpConfig
     from .mfa_module import YubiKeyTotpMfaModule
@@ -70,7 +74,9 @@ def _register_mfa_module(
 
     mfa_modules = getattr(hass.auth, "_mfa_modules", None)
     if not isinstance(mfa_modules, dict):
-        raise RuntimeError("Home Assistant does not expose its active MFA module collection")
+        raise RuntimeError(
+            "Home Assistant does not expose its active MFA module collection"
+        )
 
     existing = mfa_modules.get(MFA_MODULE_ID)
     if existing is not None:
@@ -113,12 +119,38 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     cfg = {**entry.data, **entry.options}
     totp_config = _build_totp_config(cfg)
 
-    repository: TotpCredentialRepository = (
-        domain_data.get(DATA_REPOSITORY) or TotpCredentialRepository(hass)
-    )
+    repository: TotpCredentialRepository = domain_data.get(
+        DATA_REPOSITORY
+    ) or TotpCredentialRepository(hass)
     await repository.async_load()
 
-    service = TotpMfaService(repository=repository, config=totp_config)
+    yubico_verifier = None
+    if cfg.get(CONF_YUBICO_OTP_ENABLED):
+        client_id = str(cfg.get(CONF_YUBICO_CLIENT_ID, "")).strip()
+        api_key = str(cfg.get(CONF_YUBICO_API_KEY, "")).strip()
+        if client_id and api_key:
+            from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+            from .infrastructure import YubicoOtpVerifier
+
+            try:
+                yubico_verifier = YubicoOtpVerifier(
+                    session=async_get_clientsession(hass),
+                    client_id=client_id,
+                    api_key=api_key,
+                )
+            except ValueError:
+                _LOGGER.error(
+                    "YubiCloud OTP validation is enabled with invalid credentials"
+                )
+        else:
+            _LOGGER.error("YubiCloud OTP validation is enabled without API credentials")
+
+    service = TotpMfaService(
+        repository=repository,
+        config=totp_config,
+        yubico_verifier=yubico_verifier,
+    )
     module = _register_mfa_module(hass, service)
 
     domain_data[DATA_REPOSITORY] = repository
@@ -128,9 +160,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async def handle_list_tokens(call: Any) -> dict[str, Any]:
         user_id = call.data.get("user_id")
         tokens = (
-            service.list_user_tokens(user_id)
-            if user_id
-            else service.list_all_tokens()
+            service.list_user_tokens(user_id) if user_id else service.list_all_tokens()
         )
         return {"tokens": [token.to_public_dict() for token in tokens]}
 
@@ -141,7 +171,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         service.reset_lockout(user_id=call.data["user_id"])
 
     response_mode = _service_response_mode(ha_core)
-    if response_mode is not None and not hass.services.has_service(DOMAIN, "list_tokens"):
+    if response_mode is not None and not hass.services.has_service(
+        DOMAIN, "list_tokens"
+    ):
         hass.services.async_register(
             DOMAIN,
             "list_tokens",
