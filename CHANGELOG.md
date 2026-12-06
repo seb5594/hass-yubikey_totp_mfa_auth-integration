@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.1.0
+
 - Add touch-triggered 44-character Yubico OTP validation through signed YubiCloud requests while keeping OATH-TOTP fully local.
 - Store Yubico OTP public IDs without persisting an OTP secret, bind each key to one Home Assistant user, and keep verifier outages out of failed-login lockouts.
 - Explain both enrollment methods and YubiCloud data handling in English and German.

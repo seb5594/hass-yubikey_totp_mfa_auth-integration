@@ -9,5 +9,5 @@
   "integration_type": "service",
   "issue_tracker": "https://github.com/seb5594/hass-yubikey_totp_mfa_auth-integration/issues",
   "requirements": [],
-  "version": "1.0.0"
+  "version": "1.1.0"
 }
