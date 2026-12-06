@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from typing import Any
 
 
@@ -19,7 +19,7 @@ class MfaLockoutError(MfaDomainError):
     """Raised when a user is temporarily locked out due to failed attempts."""
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class TotpConfig:
     """Immutable TOTP policy settings."""
 
@@ -33,7 +33,7 @@ class TotpConfig:
     lockout_seconds: int = 300
 
 
-@dataclass(slots=True)
+@dataclass
 class TotpCredential:
     """Represents an enrolled YubiKey OATH-TOTP slot bound to a Home Assistant user."""
 
@@ -45,7 +45,7 @@ class TotpCredential:
     period: int = 30
     algorithm: str = "SHA1"
     last_verified_step: int = -1
-    created_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
+    created_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     last_used_at: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -86,12 +86,12 @@ class TotpCredential:
             period=int(data.get("period", 30)),
             algorithm=str(data.get("algorithm", "SHA1")),
             last_verified_step=int(data.get("last_verified_step", -1)),
-            created_at=str(data.get("created_at", datetime.now(UTC).isoformat())),
+            created_at=str(data.get("created_at", datetime.now(timezone.utc).isoformat())),
             last_used_at=data.get("last_used_at"),
         )
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class PendingEnrollment:
     """Temporary unconfirmed YubiKey enrollment awaiting first valid TOTP code."""
 

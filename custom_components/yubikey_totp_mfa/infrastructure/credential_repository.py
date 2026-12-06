@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
 from ..const import STORAGE_KEY, STORAGE_VERSION
@@ -62,7 +62,7 @@ class TotpCredentialRepository:
         if token is None:
             return
         token.last_verified_step = verified_step
-        token.last_used_at = datetime.now(UTC).isoformat()
+        token.last_used_at = datetime.now(timezone.utc).isoformat()
         await self.async_save()
 
     async def async_remove(self, token_id: str, user_id: str | None = None) -> bool:
