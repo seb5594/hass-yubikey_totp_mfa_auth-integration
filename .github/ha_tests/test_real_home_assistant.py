@@ -5,8 +5,6 @@ engine installs both for every release the Compatibility workflow lists; to run 
 locally: python .engine/.scripts/ha_matrix.py run 2026.9.4
 """
 
-from pathlib import Path
-
 import pytest
 
 pytest.importorskip("pytest_homeassistant_custom_component")
@@ -14,17 +12,17 @@ pytest.importorskip("pytest_homeassistant_custom_component")
 from homeassistant.config_entries import ConfigEntryState  # noqa: E402
 from pytest_homeassistant_custom_component.common import MockConfigEntry  # noqa: E402
 
-DOMAIN = next((Path(__file__).resolve().parents[2] / "custom_components").iterdir()).name
+from custom_components.yubikey_totp_mfa.const import DOMAIN  # noqa: E402
 
 
-async def test_user_flow_creates_the_single_entry_and_refuses_a_second(hass):
+async def test_user_flow_creates_one_entry_and_refuses_duplicates(hass):
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     assert result["type"] == "form"
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["type"] == "create_entry"
     await hass.async_block_till_done()
     again = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
-    assert again["type"] == "abort" and again["reason"] == "already_configured"
+    assert again["type"] == "abort" and again["reason"] == "single_instance_allowed"
 
 
 async def test_entry_loads_and_unloads(hass):

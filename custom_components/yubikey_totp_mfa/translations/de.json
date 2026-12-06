@@ -39,5 +39,23 @@
         }
       }
     }
+  },
+  "mfa_setup": {
+    "yubikey_totp_mfa": {
+      "title": "YubiKey-TOTP",
+      "step": {
+        "init": {
+          "title": "YubiKey-TOTP einrichten",
+          "description": "Scanne diesen QR-Code mit Yubico Authenticator und speichere den TOTP-Zugang auf deinem YubiKey. Falls das Scannen nicht funktioniert, gib den Einrichtungsschlüssel manuell ein. Gib zum Abschluss einen Code vom Schlüssel ein.\n\n{qr_code}\n\nEinrichtungsschlüssel: `{code}`",
+          "data": {
+            "label": "Name des Schlüssels",
+            "code": "Bestätigungscode"
+          }
+        }
+      },
+      "error": {
+        "invalid_code": "Der Code ist ungültig oder wurde bereits verwendet. Prüfe die Uhr des Schlüssels und versuche es mit dem aktuellen Code erneut."
+      }
+    }
   }
 }

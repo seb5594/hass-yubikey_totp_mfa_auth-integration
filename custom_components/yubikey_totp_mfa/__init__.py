@@ -1,17 +1,10 @@
-"""Layer 4: Home Assistant Integration Entrypoint for YubiKey TOTP MFA."""
+"""Home Assistant integration entry point for YubiKey TOTP MFA."""
 
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import voluptuous as vol
-
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
-from homeassistant.helpers import config_validation as cv
-
-from .application import TotpMfaService
 from .const import (
     CONF_ALGORITHM,
     CONF_ALLOW_MULTIPLE_TOKENS,
@@ -35,14 +28,21 @@ from .const import (
     DOMAIN,
     MFA_MODULE_ID,
 )
-from .domain import TotpConfig
-from .infrastructure import TotpCredentialRepository
-from .mfa_module import YubiKeyTotpMfaModule
+
+if TYPE_CHECKING:
+    from homeassistant.config_entries import ConfigEntry
+    from homeassistant.core import HomeAssistant
+    from .application import TotpMfaService
+    from .domain import TotpConfig
+    from .mfa_module import YubiKeyTotpMfaModule
 
 _LOGGER = logging.getLogger(__name__)
 
 
 def _build_totp_config(cfg: dict[str, Any]) -> TotpConfig:
+    """Build the domain policy from a config entry."""
+    from .domain import TotpConfig
+
     return TotpConfig(
         issuer=str(cfg.get(CONF_ISSUER, DEFAULT_ISSUER)),
         digits=int(cfg.get(CONF_DIGITS, DEFAULT_DIGITS)),
@@ -60,8 +60,25 @@ def _build_totp_config(cfg: dict[str, Any]) -> TotpConfig:
 def _register_mfa_module(
     hass: HomeAssistant, service: TotpMfaService
 ) -> YubiKeyTotpMfaModule:
-    """Dynamically attach YubiKeyTotpMfaModule to hass.auth without YAML config."""
-    mfa_modules: dict[str, Any] = getattr(hass.auth, "_mfa_modules", {})
+    """Register the module in Home Assistant's active MFA module collection.
+
+    Home Assistant does not expose a public runtime registration method for MFA modules.
+    This guarded adapter keeps the integration usable from a config entry and fails clearly
+    if Core changes the internal collection it currently exposes.
+    """
+    from .mfa_module import YubiKeyTotpMfaModule
+
+    mfa_modules = getattr(hass.auth, "_mfa_modules", None)
+    if not isinstance(mfa_modules, dict):
+        raise RuntimeError("Home Assistant does not expose its active MFA module collection")
+
+    existing = mfa_modules.get(MFA_MODULE_ID)
+    if existing is not None:
+        if isinstance(existing, YubiKeyTotpMfaModule):
+            existing.service = service
+            return existing
+        raise RuntimeError(f"MFA module ID {MFA_MODULE_ID!r} is already in use")
+
     module = YubiKeyTotpMfaModule(
         hass=hass,
         config={"type": MFA_MODULE_ID},
@@ -72,13 +89,26 @@ def _register_mfa_module(
     return module
 
 
-def _unregister_mfa_module(hass: HomeAssistant) -> None:
-    mfa_modules: dict[str, Any] = getattr(hass.auth, "_mfa_modules", {})
-    mfa_modules.pop(MFA_MODULE_ID, None)
+def _unregister_mfa_module(
+    hass: HomeAssistant, module: YubiKeyTotpMfaModule | None
+) -> None:
+    """Remove only the module instance installed by this config entry."""
+    if module is None:
+        return
+    mfa_modules = getattr(hass.auth, "_mfa_modules", None)
+    if isinstance(mfa_modules, dict) and mfa_modules.get(MFA_MODULE_ID) is module:
+        mfa_modules.pop(MFA_MODULE_ID, None)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Set up YubiKey TOTP MFA Authentication from a ConfigEntry."""
+    """Set up YubiKey TOTP MFA from a config entry."""
+    import voluptuous as vol
+    from homeassistant.core import SupportsResponse
+    from homeassistant.helpers import config_validation as cv
+
+    from .application import TotpMfaService
+    from .infrastructure import TotpCredentialRepository
+
     domain_data = hass.data.setdefault(DOMAIN, {})
     cfg = {**entry.data, **entry.options}
     totp_config = _build_totp_config(cfg)
@@ -95,19 +125,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     domain_data[DATA_SERVICE] = service
     domain_data[DATA_MODULE] = module
 
-    async def handle_list_tokens(call: ServiceCall) -> ServiceResponse:
+    async def handle_list_tokens(call: Any) -> dict[str, Any]:
         user_id = call.data.get("user_id")
         tokens = (
             service.list_user_tokens(user_id)
             if user_id
             else service.list_all_tokens()
         )
-        return {"tokens": [t.to_public_dict() for t in tokens]}
+        return {"tokens": [token.to_public_dict() for token in tokens]}
 
-    async def handle_revoke_token(call: ServiceCall) -> None:
+    async def handle_revoke_token(call: Any) -> None:
         await service.revoke_token(token_id=call.data["token_id"])
 
-    async def handle_reset_lockout(call: ServiceCall) -> None:
+    async def handle_reset_lockout(call: Any) -> None:
         service.reset_lockout(user_id=call.data["user_id"])
 
     if not hass.services.has_service(DOMAIN, "list_tokens"):
@@ -140,13 +170,29 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def _async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Reload after option changes."""
     await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Unload YubiKey TOTP MFA Authentication cleanly."""
-    _unregister_mfa_module(hass)
+    """Unload the module and its services cleanly."""
+    domain_data = hass.data.get(DOMAIN, {})
+    _unregister_mfa_module(hass, domain_data.get(DATA_MODULE))
     hass.services.async_remove(DOMAIN, "list_tokens")
     hass.services.async_remove(DOMAIN, "revoke_token")
     hass.services.async_remove(DOMAIN, "reset_lockout")
+    domain_data.pop(DATA_MODULE, None)
+    domain_data.pop(DATA_SERVICE, None)
     return True
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Delete saved TOTP secrets when the user removes the integration."""
+    from .infrastructure import TotpCredentialRepository
+
+    domain_data = hass.data.get(DOMAIN, {})
+    repository = domain_data.pop(DATA_REPOSITORY, None)
+    if repository is None:
+        repository = TotpCredentialRepository(hass)
+    await repository.async_clear()
+    hass.data.pop(DOMAIN, None)

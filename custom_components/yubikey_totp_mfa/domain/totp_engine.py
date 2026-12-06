@@ -51,6 +51,10 @@ def generate_totp_code(
 
     if digits not in (6, 7, 8):
         raise MfaDomainError(f"Unsupported TOTP digit count: {digits}")
+    if period <= 0:
+        raise MfaDomainError("TOTP period must be a positive number of seconds.")
+    if timestamp < 0:
+        raise MfaDomainError("TOTP timestamp cannot be negative.")
 
     key = decode_base32_secret(secret_b32)
     step = int(timestamp // period)
@@ -77,8 +81,8 @@ def verify_totp_code(
 
     Returns the matched time_step on success, or None if invalid or replayed.
     """
-    normalized = "".join(ch for ch in code.strip() if ch.isdigit())
-    if len(normalized) != digits:
+    normalized = code.strip()
+    if not normalized.isascii() or not normalized.isdigit() or len(normalized) != digits:
         return None
 
     matched_step: int | None = None
@@ -113,11 +117,11 @@ def build_otpauth_uri(
     """Build standard Key URI Format (`otpauth://totp/...`) compatible with Yubico Authenticator."""
     safe_issuer = issuer.replace(":", " ").strip() or "Home Assistant"
     safe_account = account_name.replace(":", "_").strip() or "user"
-    label = f"{quote(safe_issuer)}:{quote(safe_account)}"
+    label = f"{quote(safe_issuer, safe='')}:{quote(safe_account, safe='')}"
     return (
         f"otpauth://totp/{label}"
         f"?secret={secret_b32}"
-        f"&issuer={quote(safe_issuer)}"
+        f"&issuer={quote(safe_issuer, safe='')}"
         f"&algorithm={algorithm.upper()}"
         f"&digits={digits}"
         f"&period={period}"

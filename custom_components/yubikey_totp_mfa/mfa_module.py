@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import base64
 import logging
 from typing import Any
 
-import voluptuous as vol
+try:
+    import probatio as schema
+except ImportError:  # Home Assistant before the probatio migration
+    import voluptuous as schema
 
 from homeassistant.auth.mfa_modules import (
     MULTI_FACTOR_AUTH_MODULES,
@@ -39,9 +43,9 @@ class YubiKeyTotpMfaModule(MultiFactorAuthModule):
         self.service = service
 
     @property
-    def input_schema(self) -> vol.Schema:
+    def input_schema(self) -> Any:
         """Schema displayed on Home Assistant's login MFA challenge screen."""
-        return vol.Schema({vol.Required("code"): str})
+        return schema.Schema({schema.Required("code"): str})
 
     async def async_setup_flow(self, user_id: str) -> SetupFlow:
         """Return user profile enrollment flow for adding a YubiKey TOTP slot."""
@@ -78,6 +82,9 @@ class YubiKeyTotpMfaModule(MultiFactorAuthModule):
         except MfaLockoutError as err:
             _LOGGER.warning("MFA lockout active for user %s: %s", user_id, err)
             return False
+        except MfaDomainError as err:
+            _LOGGER.warning("Could not validate YubiKey TOTP for user %s: %s", user_id, err)
+            return False
 
 
 class YubiKeyTotpSetupFlow(SetupFlow):
@@ -86,7 +93,7 @@ class YubiKeyTotpSetupFlow(SetupFlow):
     def __init__(
         self,
         auth_module: YubiKeyTotpMfaModule,
-        setup_schema: vol.Schema,
+        setup_schema: Any,
         user_id: str,
     ) -> None:
         super().__init__(auth_module, setup_schema, user_id)
@@ -133,16 +140,20 @@ class YubiKeyTotpSetupFlow(SetupFlow):
         assert self._enrollment is not None
         return self.async_show_form(
             step_id="init",
-            data_schema=vol.Schema(
+            data_schema=schema.Schema(
                 {
-                    vol.Optional("label", default="YubiKey 5 NFC"): str,
-                    vol.Required("code"): str,
+                    schema.Optional("label", default="YubiKey 5 NFC"): str,
+                    schema.Required("code"): str,
                 }
             ),
             errors=errors,
             description_placeholders={
-                "qr_code": f'<img src="{self._enrollment.qr_svg_data_uri}" alt="YubiKey TOTP QR Code" width="220" height="220"/>',
+                "qr_code": base64.b64decode(
+                    self._enrollment.qr_svg_data_uri.partition(",")[2]
+                ).decode("utf-8"),
                 "code": self._enrollment.secret_b32,
                 "otpauth_uri": self._enrollment.otpauth_uri,
+                "google_authenticator_url": "https://support.google.com/accounts/answer/1066447",
+                "authy_url": "https://authy.com/",
             },
         )

@@ -1,71 +1,96 @@
-# 🔐 Home Assistant YubiKey TOTP MFA Authentication
+<!-- header:begin (generated from project metadata) -->
+<h1 align="center">
+  <img src="https://raw.githubusercontent.com/seb5594/hass-yubikey_totp_mfa_auth-integration/main/custom_components/yubikey_totp_mfa/brand/logo.png" alt="YubiKey TOTP MFA Authentication" width="320" height="160">
+  <br>
+  YubiKey TOTP MFA Authentication
+</h1>
 
-[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
-[![Architecture](https://img.shields.io/badge/Architecture-4--Layer%20Clean-2ea44f.svg)](#4-layer-clean-architecture)
-[![MFA Protocol](https://img.shields.io/badge/MFA-RFC%206238%20TOTP%20%2F%20YubiKey%20OATH-84bd00.svg)](https://datatracker.ietf.org/doc/html/rfc6238)
-[![Maintainer](https://img.shields.io/badge/Developer-seb5594-121826.svg)](https://github.com/seb5594)
+<p align="center">
+  <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=seb5594&amp;repository=hass-yubikey_totp_mfa_auth-integration&amp;category=integration"><img src="https://img.shields.io/static/v1?label=HACS%20%C2%B7%20Marketplace&amp;message=Add%20integration&amp;color=41BDF5&amp;logo=homeassistantcommunitystore&amp;logoColor=white&amp;style=for-the-badge" alt="HACS · Marketplace" height="28"></a>
+  <a href="https://github.com/seb5594/hass-yubikey_totp_mfa_auth-integration/actions/workflows/compat.yml"><img src="https://img.shields.io/static/v1?label=home%20assistant&amp;message=%E2%89%A5%202024.4.0&amp;color=1877A5&amp;style=for-the-badge" alt="home assistant" height="28"></a><br>
+  <a href="https://github.com/seb5594/hass-yubikey_totp_mfa_auth-integration/releases"><img src="https://img.shields.io/static/v1?label=integration%20version&amp;message=1.0.0&amp;color=1877A5&amp;style=for-the-badge" alt="integration version" height="28"></a>
+  <a href="https://github.com/seb5594/hass-yubikey_totp_mfa_auth-integration/releases"><img src="https://img.shields.io/github/downloads/seb5594/hass-yubikey_totp_mfa_auth-integration/latest/total?label=downloads&amp;color=1877A5&amp;style=for-the-badge" alt="downloads" height="28"></a><br>
+  <a href="https://github.com/seb5594/hass-yubikey_totp_mfa_auth-integration/stargazers"><img src="https://img.shields.io/github/stars/seb5594/hass-yubikey_totp_mfa_auth-integration?label=stars&amp;style=flat" alt="stars" height="20"></a>
+  <a href="https://github.com/seb5594/hass-yubikey_totp_mfa_auth-integration/forks"><img src="https://img.shields.io/github/forks/seb5594/hass-yubikey_totp_mfa_auth-integration?label=forks&amp;style=flat" alt="forks" height="20"></a>
+  <a href="https://github.com/seb5594/hass-yubikey_totp_mfa_auth-integration/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/seb5594/hass-yubikey_totp_mfa_auth-integration/ci.yml?branch=main&amp;label=checks&amp;style=flat" alt="checks" height="20"></a>
+  <a href="https://github.com/seb5594/hass-yubikey_totp_mfa_auth-integration/issues"><img src="https://img.shields.io/github/issues/seb5594/hass-yubikey_totp_mfa_auth-integration?label=issues&amp;style=flat" alt="issues" height="20"></a><br>
+  <a href="https://paypal.me/seb5594"><img src="https://img.shields.io/static/v1?label=Support&amp;message=PayPal&amp;color=0070BA&amp;logo=paypal&amp;logoColor=white&amp;style=for-the-badge" alt="PayPal" height="24"></a>
+  <a href="https://buymeacoffee.com/seb5594"><img src="https://raw.githubusercontent.com/seb5594/Home-Assistant-Apps/473dc258f963096745aac327df54950eb9b59066/.github/assets/support-beer.svg" alt="Buy me a beer" height="24"></a><br>
+  <a href="https://github.com/seb5594/hass-yubikey_totp_mfa_auth-integration#license"><img src="https://img.shields.io/github/license/seb5594/hass-yubikey_totp_mfa_auth-integration?label=license&amp;style=flat" alt="license" height="20"></a>
+</p>
+<!-- header:end -->
 
-A modern, full-featured **Home Assistant Custom Integration** providing **YubiKey OATH-TOTP Multi-Factor Authentication (`MultiFactorAuthModule`)** with a clean **4-layer architecture** and broad **Home Assistant Core compatibility (2024.1.0 – 2026.x+)**.
+## Overview
 
----
+This custom integration adds **YubiKey OATH-TOTP** to Home Assistant's built-in multi-factor authentication (MFA) flow. After installing and configuring the integration, each user enrolls a key from **Profile → Security → Multi-factor authentication modules**. Home Assistant then asks for the current TOTP code after password sign-in.
 
-## ✨ Key Highlights
+The YubiKey stores the TOTP secret. Use **Yubico Authenticator** to write the credential to the key over USB or NFC. Home Assistant verifies standard RFC 6238 codes locally; it does not communicate with a USB or NFC key during login.
 
-- **Native Home Assistant MFA Module (`yubikey_totp_mfa`):** Hooks directly into Home Assistant's built-in `MultiFactorAuthModule` pipeline—no `configuration.yaml` editing required!
-- **YubiKey OATH-TOTP Ready:** Generates standard `otpauth://totp/...` provisioning URIs and crisp QR codes tailored for **YubiKey 5 NFC**, **YubiKey 5C**, **Yubico Authenticator**, and any RFC 6238 TOTP authenticator.
-- **Anti-Replay & Clock-Drift Protection:** Enforces single-use time-step tracking (`last_verified_step`) so an intercepted 6-digit code can never be replayed within the same validity window, while supporting configurable ±1/±2 clock-skew windows.
-- **Per-User Multi-Key Support:** Each Home Assistant user can enroll multiple YubiKeys (e.g., primary *YubiKey 5 NFC* + backup *YubiKey 5C*) and manage/revoke individual tokens.
-- **Broad Home Assistant Core Compatibility:** Uses defensive runtime feature detection (`StaticPathConfig` with graceful fallback, typed `MultiFactorAuthModule`, pure-Python RFC 6238 HMAC-SHA1/256/512 + QR SVG generator with zero native C-compiler dependencies on Alpine Linux / `musl`).
+Features include:
 
----
+- Native Home Assistant MFA setup and login challenge flows.
+- Multiple named keys per user, with individual revocation.
+- 6- or 8-digit codes, configurable period and HMAC algorithm.
+- Replay protection across login attempts, including concurrent requests.
+- Per-user throttling with a bounded exponential lockout.
+- Private Home Assistant storage and token-list services that never return TOTP secrets.
 
-## 🏗️ 4-Layer Clean Architecture
+## Requirements
 
-```text
-custom_components/yubikey_totp_mfa/
-├── domain/                 # Layer 1: Pure Python entities, RFC 6238 TOTP math, QR SVG & domain errors
-├── application/            # Layer 2: Enrollment & verification use-cases, replay guard & rate limiter
-├── infrastructure/         # Layer 3: Home Assistant .storage encrypted-at-rest credential repository
-└── (root + mfa_module.py)  # Layer 4: HA MultiFactorAuthModule, ConfigFlow, Services & HTTP diagnostics
-```
+- Home Assistant **2024.4.0 or later**.
+- The normal Home Assistant username and password provider must remain available. MFA is not applied to trusted-network sign-in.
+- Keep Home Assistant's system clock synchronized with the YubiKey authenticator.
 
-1. **Domain Layer (`domain/`):** Zero Home Assistant imports. Implements RFC 6238 / RFC 4226 TOTP generation & constant-time verification (`hmac.compare_digest`), Base32 secret generation, `otpauth://` URI building, and a zero-dependency QR code SVG encoder.
-2. **Application Layer (`application/`):** Coordinates enrollment sessions, single-use TOTP step replay protection, failed-attempt throttling/lockout, and user token lifecycle management.
-3. **Infrastructure Layer (`infrastructure/`):** Persists user TOTP credentials, hardware labels, algorithm parameters, and replay counters in Home Assistant's `.storage` via `homeassistant.helpers.storage.Store`.
-4. **Presentation & HA Core Layer (`__init__.py`, `mfa_module.py`, `config_flow.py`, `services.py`):** Registers `YubiKeyTotpMfaModule` into `hass.auth._mfa_modules`, provides UI configuration (`ConfigFlow` + `OptionsFlow`), and exposes Home Assistant services (`list_tokens`, `revoke_token`, `reset_lockout`).
+## Installation
 
----
+On Home Assistant **2026.11 or later**, add the repository through the built-in Marketplace using the repository link above. On earlier versions, add it in **HACS → Integrations → Custom repositories** with category **Integration**. Install the integration, then open **Settings → Devices & services → Add integration** and select **YubiKey TOTP MFA Authentication**.
 
-## 📦 Installation via HACS
+The integration's options let an administrator set the issuer, code length, TOTP period, algorithm, clock-skew window, number of keys per user, and lockout policy. No `configuration.yaml` changes are required.
 
-1. Open **HACS** → **Integrations** → **⋮ (top right)** → **Custom repositories**.
-2. Add `https://github.com/seb5594/hass-yubikey_totp_mfa_auth-integration` with category **Integration**.
-3. Click **Install** on **YubiKey TOTP MFA Authentication** and restart Home Assistant.
-4. Navigate to **Settings → Devices & Services → Add Integration → YubiKey TOTP MFA Authentication**.
-5. Configure your Issuer Name (default: `Home Assistant`), TOTP digits (`6` or `8`), period (`30s`), and clock-skew tolerance.
+## Enroll a YubiKey
 
----
+1. Open your Home Assistant **Profile → Security** page.
+2. Under **Multi-factor authentication modules**, select **Enable** for **YubiKey TOTP**.
+3. In Yubico Authenticator, scan the displayed QR code and save the TOTP credential to your YubiKey. If scanning is unavailable, enter the setup key manually.
+4. Choose a label and enter the current code from Yubico Authenticator to confirm enrollment.
+5. Repeat to enroll a backup YubiKey if multiple keys are allowed.
 
-## 🔑 Enrolling Your YubiKey (USB or NFC)
+The QR code and setup key contain the shared TOTP secret. Treat them like a password while enrolling. Enroll a backup key and retain a working password sign-in before removing a key or disabling this MFA module. Disabling the module for a user removes that user's enrolled TOTP credentials.
 
-1. Open your **Home Assistant User Profile** (click your avatar in the bottom-left sidebar) → **Security** → **Multi-factor authentication modules**.
-2. Click **Enable** next to **YubiKey TOTP Authentication**.
-3. Plug in your **YubiKey 5 NFC** (or hold it to your smartphone's NFC antenna) with **Yubico Authenticator** open and scan the displayed QR code (or copy the Base32 setup secret).
-4. Enter a friendly device name (e.g. `YubiKey 5 NFC Primary`) and the 6-digit code shown on your YubiKey to confirm enrollment.
-5. Repeat the flow anytime to enroll a second backup YubiKey!
+## Services
 
----
+| Service | Fields | Description |
+| --- | --- | --- |
+| `yubikey_totp_mfa.list_tokens` | Optional `user_id` | Lists token metadata. Omitting `user_id` lists every user's keys. Secrets are never included. |
+| `yubikey_totp_mfa.revoke_token` | Required `token_id` | Revokes the named key. |
+| `yubikey_totp_mfa.reset_lockout` | Required `user_id` | Clears the user's active MFA lockout. |
 
-## 🛠️ Services
+Treat the all-users token list and revocation services as administrator operations.
 
-| Service | Description |
-| :--- | :--- |
-| `yubikey_totp_mfa.list_tokens` | Lists enrolled YubiKey TOTP tokens for a user (secrets are never exposed). |
-| `yubikey_totp_mfa.revoke_token` | Revokes a specific YubiKey TOTP token by `token_id`. |
-| `yubikey_totp_mfa.reset_lockout` | Clears temporary brute-force lockout counters for a Home Assistant user. |
+## Storage and compatibility
 
----
+Enrolled secrets and replay counters are saved in Home Assistant's private `.storage` area. The storage file is not encrypted by this integration; protect Home Assistant's configuration directory and its backups. The service responses omit secrets.
 
-## 📄 License
+Home Assistant does not currently offer a public runtime registration method for custom MFA modules. This integration registers through the active MFA module collection, with a guard that reports an incompatible Core change instead of silently appearing to work. The compatibility workflow tests the supported Core releases.
 
-MIT License — Developed by **Sebastian Schmidt ([seb5594](https://github.com/seb5594))**.
+## Development
+
+This repository follows [seb5594/hass-workflows](https://github.com/seb5594/hass-workflows). Unit tests live in `tests/`; Home Assistant Core integration tests live in `.github/ha_tests/`. The generated CI workflows run the shared integration checks, HACS validation, packaging, and Core compatibility matrix.
+
+<!-- support:begin (generated, shared text) -->
+## Say thanks ☕
+
+I spend a lot of my free time building these projects because I genuinely enjoy turning new Home Assistant ideas into something useful and sharing them with the community. Many of the smart home gadgets I buy end up here sooner or later – preferably local and cloud-free! As much as I enjoy it, there is still a lot of time and work behind each project.
+
+If you like one of my projects or it makes your everyday life a little easier, a GitHub star ⭐, feedback or a hot drink for my next sleepless night would mean a lot to me. Every bit of support keeps me motivated to bring more ideas to life!
+
+[![PayPal](https://img.shields.io/static/v1?label=Support&message=PayPal&color=0070BA&logo=paypal&logoColor=white&style=for-the-badge)](https://paypal.me/seb5594) [![Buy me a beer](https://raw.githubusercontent.com/seb5594/Home-Assistant-Apps/473dc258f963096745aac327df54950eb9b59066/.github/assets/support-beer.svg)](https://buymeacoffee.com/seb5594)
+<!-- support:end -->
+
+<!-- license:begin (generated from the license file) -->
+## License
+
+[![license](https://img.shields.io/static/v1?label=license&message=MIT&color=5B6770&style=flat)](LICENSE)
+
+Published under the [MIT License](LICENSE).
+<!-- license:end -->

@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
+import base64
+from urllib.parse import parse_qs, urlsplit
+
 import pytest
 
 from custom_components.yubikey_totp_mfa.application.mfa_service import TotpMfaService
@@ -11,8 +15,10 @@ from custom_components.yubikey_totp_mfa.domain import (
     TotpConfig,
     TotpCredential,
     build_otpauth_uri,
+    generate_base32_secret,
     generate_totp_code,
     render_qr_data_uri,
+    render_qr_svg,
     verify_totp_code,
 )
 
@@ -114,3 +120,214 @@ async def test_enrollment_multi_yubikey_and_lockout() -> None:
     svc.reset_lockout("user-1")
     code_after_reset, _ = generate_totp_code(pending.secret_b32, timestamp=1_700_000_090)
     assert await svc.verify_user_code("user-1", code_after_reset, now_unix=1_700_000_090) is True
+
+
+def test_rfc6238_sha256_and_sha512_vectors() -> None:
+    vectors = (
+        (b"12345678901234567890123456789012", "SHA256", "46119246"),
+        (
+            b"1234567890123456789012345678901234567890123456789012345678901234",
+            "SHA512",
+            "90693936",
+        ),
+    )
+    for raw_secret, algorithm, expected in vectors:
+        secret = base64.b32encode(raw_secret).decode("ascii").rstrip("=")
+        code, step = generate_totp_code(
+            secret, timestamp=59, digits=8, algorithm=algorithm
+        )
+        assert step == 1
+        assert code == expected
+
+
+def test_secret_generation_has_160_bits_and_no_padding() -> None:
+    secret = generate_base32_secret()
+    assert len(base64.b32decode(secret + "=" * ((8 - len(secret) % 8) % 8))) == 20
+    assert secret == secret.upper()
+    assert "=" not in secret
+
+
+@pytest.mark.parametrize(
+    ("timestamp", "period"),
+    [(-1, 30), (30, 0), (30, -1)],
+)
+def test_generation_rejects_invalid_time_parameters(timestamp: int, period: int) -> None:
+    with pytest.raises(MfaDomainError):
+        generate_totp_code("JBSWY3DPEHPK3PXP", timestamp, period=period)
+
+
+@pytest.mark.parametrize("code", ["１２３４５６", "12x456", "12345", "1234567"])
+def test_verification_rejects_malformed_codes(code: str) -> None:
+    assert verify_totp_code(
+        "JBSWY3DPEHPK3PXP", code, timestamp=1_700_000_000
+    ) is None
+
+
+def test_otpauth_uri_encodes_label_and_issuer() -> None:
+    uri = build_otpauth_uri(
+        "JBSWY3DPEHPK3PXP",
+        account_name="Seb/astian + 1",
+        issuer="My / Home Assistant",
+    )
+    parsed = urlsplit(uri)
+    assert "%2F" in parsed.path
+    assert parse_qs(parsed.query)["issuer"] == ["My / Home Assistant"]
+
+
+def test_qr_data_uri_contains_the_same_svg_as_the_renderer() -> None:
+    uri = build_otpauth_uri(
+        "JBSWY3DPEHPK3PXP", account_name="seb5594", issuer="Home Assistant"
+    )
+    data_uri = render_qr_data_uri(uri)
+    encoded_svg = data_uri.removeprefix("data:image/svg+xml;base64,")
+    svg = base64.b64decode(encoded_svg).decode("utf-8")
+    assert svg == render_qr_svg(uri)
+    assert svg.startswith('<svg xmlns="http://www.w3.org/2000/svg"')
+
+
+async def _enroll(
+    service: TotpMfaService,
+    user_id: str,
+    timestamp: int = 1_700_000_000,
+    label: str = "Test YubiKey",
+) -> TotpCredential:
+    pending = service.begin_enrollment(user_id, user_id)
+    code, _ = generate_totp_code(pending.secret_b32, timestamp=timestamp)
+    return await service.complete_enrollment(
+        pending.enrollment_id,
+        user_id,
+        code,
+        label=label,
+        now_unix=timestamp,
+    )
+
+
+@pytest.mark.asyncio
+async def test_invalid_enrollment_code_does_not_consume_or_store_secret() -> None:
+    repo = InMemoryTotpRepo()
+    service = TotpMfaService(repo, TotpConfig())
+    pending = service.begin_enrollment("user-1", "sebastian")
+
+    with pytest.raises(MfaDomainError):
+        await service.complete_enrollment(
+            pending.enrollment_id,
+            "user-1",
+            "xxxxxx",
+            now_unix=1_700_000_000,
+        )
+    assert repo.list_for_user("user-1") == []
+
+    valid_code, _ = generate_totp_code(
+        pending.secret_b32, timestamp=1_700_000_000
+    )
+    credential = await service.complete_enrollment(
+        pending.enrollment_id,
+        "user-1",
+        valid_code,
+        now_unix=1_700_000_000,
+    )
+    assert credential.token_id in repo.items
+
+
+@pytest.mark.asyncio
+async def test_enrollment_is_user_scoped_and_respects_single_key_policy() -> None:
+    repo = InMemoryTotpRepo()
+    service = TotpMfaService(
+        repo, TotpConfig(allow_multiple_tokens=False)
+    )
+    pending = service.begin_enrollment("user-1", "sebastian")
+    valid_code, _ = generate_totp_code(
+        pending.secret_b32, timestamp=1_700_000_000
+    )
+    with pytest.raises(MfaDomainError):
+        await service.complete_enrollment(
+            pending.enrollment_id,
+            "user-2",
+            valid_code,
+            now_unix=1_700_000_000,
+        )
+
+    await service.complete_enrollment(
+        pending.enrollment_id,
+        "user-1",
+        valid_code,
+        now_unix=1_700_000_000,
+    )
+    with pytest.raises(MfaDomainError):
+        service.begin_enrollment("user-1", "sebastian")
+
+
+@pytest.mark.asyncio
+async def test_token_revocation_checks_user_and_public_data_hides_secret() -> None:
+    repo = InMemoryTotpRepo()
+    service = TotpMfaService(repo, TotpConfig())
+    credential = await _enroll(service, "user-1")
+
+    assert "secret_b32" not in credential.to_public_dict()
+    assert await service.revoke_token(credential.token_id, user_id="user-2") is False
+    assert service.has_enrolled_tokens("user-1")
+    assert await service.revoke_token(credential.token_id, user_id="user-1") is True
+    assert not service.has_enrolled_tokens("user-1")
+
+
+@pytest.mark.asyncio
+async def test_expired_enrollment_is_removed() -> None:
+    clock = [100.0]
+    service = TotpMfaService(
+        InMemoryTotpRepo(), TotpConfig(), monotonic=lambda: clock[0]
+    )
+    pending = service.begin_enrollment("user-1", "sebastian")
+    clock[0] += 601
+
+    with pytest.raises(MfaDomainError):
+        await service.complete_enrollment(
+            pending.enrollment_id,
+            "user-1",
+            "123456",
+            now_unix=1_700_000_000,
+        )
+
+
+@pytest.mark.asyncio
+async def test_lockout_backoff_is_exponential_and_bounded() -> None:
+    clock = [100.0]
+    service = TotpMfaService(
+        InMemoryTotpRepo(),
+        TotpConfig(max_attempts=1, lockout_seconds=1800),
+        monotonic=lambda: clock[0],
+    )
+    await _enroll(service, "user-1")
+
+    assert await service.verify_user_code("user-1", "xxxxxx") is False
+    with pytest.raises(MfaLockoutError, match="1800 seconds"):
+        await service.verify_user_code("user-1", "xxxxxx")
+
+    clock[0] += 1801
+    assert await service.verify_user_code("user-1", "xxxxxx") is False
+    with pytest.raises(MfaLockoutError, match="3600 seconds"):
+        await service.verify_user_code("user-1", "xxxxxx")
+
+    clock[0] += 3601
+    assert await service.verify_user_code("user-1", "xxxxxx") is False
+    with pytest.raises(MfaLockoutError, match="3600 seconds"):
+        await service.verify_user_code("user-1", "xxxxxx")
+
+
+@pytest.mark.asyncio
+async def test_concurrent_verification_cannot_replay_a_code() -> None:
+    class DelayedRepo(InMemoryTotpRepo):
+        async def async_mark_verified(self, token_id: str, verified_step: int) -> None:
+            await asyncio.sleep(0)
+            await super().async_mark_verified(token_id, verified_step)
+
+    repo = DelayedRepo()
+    service = TotpMfaService(repo, TotpConfig())
+    credential = await _enroll(service, "user-1")
+    timestamp = 1_700_000_030
+    code, _ = generate_totp_code(credential.secret_b32, timestamp=timestamp)
+
+    results = await asyncio.gather(
+        service.verify_user_code("user-1", code, now_unix=timestamp),
+        service.verify_user_code("user-1", code, now_unix=timestamp),
+    )
+    assert sorted(results) == [False, True]

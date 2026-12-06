@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import secrets
 import time
-from typing import Protocol
+from math import ceil
+from typing import Callable, Protocol
 
 from ..domain import (
     MfaDomainError,
@@ -17,6 +19,8 @@ from ..domain import (
     render_qr_data_uri,
     verify_totp_code,
 )
+
+_MAX_LOCKOUT_SECONDS = 3600
 
 
 class CredentialStoreProtocol(Protocol):
@@ -32,12 +36,20 @@ class CredentialStoreProtocol(Protocol):
 class TotpMfaService:
     """Coordinates enrollment, verification, replay protection & rate limiting."""
 
-    def __init__(self, repository: CredentialStoreProtocol, config: TotpConfig) -> None:
+    def __init__(
+        self,
+        repository: CredentialStoreProtocol,
+        config: TotpConfig,
+        monotonic: Callable[[], float] = time.monotonic,
+    ) -> None:
         self._repo = repository
         self.config = config
+        self._monotonic = monotonic
         self._pending: dict[str, PendingEnrollment] = {}
         self._failed_attempts: dict[str, int] = {}
         self._locked_until: dict[str, float] = {}
+        self._lockout_count: dict[str, int] = {}
+        self._user_locks: dict[str, asyncio.Lock] = {}
 
     def update_config(self, config: TotpConfig) -> None:
         self.config = config
@@ -79,7 +91,7 @@ class TotpMfaService:
             digits=self.config.digits,
             period=self.config.period,
             algorithm=self.config.algorithm,
-            expires_at_monotonic=time.monotonic() + 600.0,
+            expires_at_monotonic=self._monotonic() + 600.0,
         )
         self._pending[enrollment.enrollment_id] = enrollment
         return enrollment
@@ -97,6 +109,9 @@ class TotpMfaService:
         pending = self._pending.get(enrollment_id)
         if pending is None or pending.user_id != user_id:
             raise MfaDomainError("Enrollment session expired or invalid.")
+        if not self.config.allow_multiple_tokens and self._repo.list_for_user(user_id):
+            self._pending.pop(enrollment_id, None)
+            raise MfaDomainError("Multiple YubiKey TOTP tokens per user are disabled.")
 
         ts = time.time() if now_unix is None else now_unix
         matched_step = verify_totp_code(
@@ -133,10 +148,20 @@ class TotpMfaService:
         now_unix: float | None = None,
     ) -> bool:
         """Verify a TOTP code against any enrolled YubiKey for the given user."""
-        now_mono = time.monotonic()
+        async with self._lock_for_user(user_id):
+            return await self._verify_user_code_locked(user_id, code, now_unix)
+
+    async def _verify_user_code_locked(
+        self,
+        user_id: str,
+        code: str,
+        now_unix: float | None,
+    ) -> bool:
+        """Verify a code while holding the per-user replay and rate-limit lock."""
+        now_mono = self._monotonic()
         locked_until = self._locked_until.get(user_id, 0.0)
         if now_mono < locked_until:
-            remaining = int(locked_until - now_mono) + 1
+            remaining = ceil(locked_until - now_mono)
             raise MfaLockoutError(
                 f"Too many failed MFA attempts. Try again in {remaining} seconds."
             )
@@ -160,13 +185,21 @@ class TotpMfaService:
             if matched_step is not None:
                 self._failed_attempts.pop(user_id, None)
                 self._locked_until.pop(user_id, None)
+                self._lockout_count.pop(user_id, None)
                 await self._repo.async_mark_verified(token.token_id, matched_step)
                 return True
 
         failures = self._failed_attempts.get(user_id, 0) + 1
         self._failed_attempts[user_id] = failures
         if failures >= self.config.max_attempts:
-            self._locked_until[user_id] = now_mono + self.config.lockout_seconds
+            lockout_count = self._lockout_count.get(user_id, 0) + 1
+            self._lockout_count[user_id] = lockout_count
+            multiplier = 2 ** min(lockout_count - 1, 10)
+            lockout_seconds = min(
+                self.config.lockout_seconds * multiplier,
+                _MAX_LOCKOUT_SECONDS,
+            )
+            self._locked_until[user_id] = now_mono + lockout_seconds
             self._failed_attempts[user_id] = 0
         return False
 
@@ -176,9 +209,17 @@ class TotpMfaService:
     def reset_lockout(self, user_id: str) -> None:
         self._failed_attempts.pop(user_id, None)
         self._locked_until.pop(user_id, None)
+        self._lockout_count.pop(user_id, None)
 
     def _purge_expired_enrollments(self) -> None:
-        now = time.monotonic()
+        now = self._monotonic()
         expired = [k for k, v in self._pending.items() if now > v.expires_at_monotonic]
         for k in expired:
             self._pending.pop(k, None)
+
+    def _lock_for_user(self, user_id: str) -> asyncio.Lock:
+        """Return a per-user lock so concurrent validations cannot accept one code twice."""
+        lock = self._user_locks.get(user_id)
+        if lock is None:
+            lock = self._user_locks[user_id] = asyncio.Lock()
+        return lock

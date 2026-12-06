@@ -39,5 +39,23 @@
         }
       }
     }
+  },
+  "mfa_setup": {
+    "yubikey_totp_mfa": {
+      "title": "YubiKey TOTP",
+      "step": {
+        "init": {
+          "title": "Set up YubiKey TOTP",
+          "description": "Scan this QR code with Yubico Authenticator and save the TOTP credential to your YubiKey. If scanning is unavailable, enter the setup key manually. Enter a code from the key to finish enrollment.\n\n{qr_code}\n\nSetup key: `{code}`",
+          "data": {
+            "label": "Key name",
+            "code": "Verification code"
+          }
+        }
+      },
+      "error": {
+        "invalid_code": "That code is invalid or has already been used. Check the key's clock and try the current code."
+      }
+    }
   }
 }

@@ -1,14 +1,17 @@
 """Static checks that need no Home Assistant installation."""
+
 import json
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-COMPONENT = next((ROOT / "custom_components").iterdir())
+ROOT = Path(__file__).resolve().parents[1]
+COMPONENT = ROOT / "custom_components" / "yubikey_totp_mfa"
 
 
 class IntegrationLayout(unittest.TestCase):
     def test_manifest_domain_matches_folder_and_constants(self):
+        integrations = [path.name for path in (ROOT / "custom_components").iterdir()]
+        self.assertEqual(integrations, [COMPONENT.name])
         manifest = json.loads((COMPONENT / "manifest.json").read_text())
         self.assertEqual(manifest["domain"], COMPONENT.name)
         self.assertIn(f'DOMAIN = "{COMPONENT.name}"', (COMPONENT / "const.py").read_text())

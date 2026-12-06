@@ -1,11 +1,12 @@
 {
   "domain": "yubikey_totp_mfa",
   "name": "YubiKey TOTP MFA Authentication",
+  "categories": ["security_safety"],
   "codeowners": ["@seb5594"],
   "config_flow": true,
   "dependencies": ["auth"],
   "documentation": "https://github.com/seb5594/hass-yubikey_totp_mfa_auth-integration",
-  "iot_class": "local_push",
+  "integration_type": "service",
   "issue_tracker": "https://github.com/seb5594/hass-yubikey_totp_mfa_auth-integration/issues",
   "requirements": [],
   "version": "1.0.0"

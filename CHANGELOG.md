@@ -2,8 +2,10 @@
 
 ## Unreleased
 
-- Requires Home Assistant 2024.4 or newer (`ConfigFlowResult`); real Home Assistant tests and a Compatibility workflow check every release from there.
+- Remove the unused example integration and use the shared integration workflows.
+- Add manifest categories, HACS release ZIP metadata, and native MFA flow translations.
+- Harden TOTP validation with serialized replay checks and bounded exponential lockouts.
 
 ## 0.1.0
 
-- ✨ Initial version created from the integration template.
+- Initial YubiKey OATH-TOTP MFA implementation.
