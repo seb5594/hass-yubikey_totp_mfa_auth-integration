@@ -1,0 +1,43 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "YubiKey TOTP MFA Einrichtung",
+        "description": "Konfiguriere native YubiKey OATH-TOTP Zwei-Faktor-Authentifizierung fuer Home Assistant Benutzer.",
+        "data": {
+          "issuer": "Aussteller-Name (Anzeige in Yubico Authenticator)",
+          "digits": "TOTP-Code-Laenge (Ziffern)",
+          "period": "Zeitfenster-Intervall (Sekunden)",
+          "algorithm": "HMAC-Hash-Algorithmus (SHA1 empfohlen fuer YubiKey)",
+          "skew_windows": "Zeitabweichungs-Toleranz (± Fenster)",
+          "allow_multiple_tokens": "Mehrere YubiKeys pro Benutzer erlauben",
+          "max_attempts": "Maximale Fehlversuche vor Sperre",
+          "lockout_seconds": "Sperrdauer (Sekunden)"
+        }
+      }
+    },
+    "error": {
+      "invalid_issuer": "Aussteller-Name darf nicht leer sein und keinen Doppelpunkt (:) enthalten."
+    },
+    "abort": {
+      "single_instance_allowed": "YubiKey TOTP MFA Authentifizierung ist bereits eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "YubiKey TOTP MFA Optionen",
+        "data": {
+          "issuer": "Aussteller-Name (Anzeige in Yubico Authenticator)",
+          "digits": "TOTP-Code-Laenge (Ziffern)",
+          "period": "Zeitfenster-Intervall (Sekunden)",
+          "algorithm": "HMAC-Hash-Algorithmus",
+          "skew_windows": "Zeitabweichungs-Toleranz (± Fenster)",
+          "allow_multiple_tokens": "Mehrere YubiKeys pro Benutzer erlauben",
+          "max_attempts": "Maximale Fehlversuche vor Sperre",
+          "lockout_seconds": "Sperrdauer (Sekunden)"
+        }
+      }
+    }
+  }
+}

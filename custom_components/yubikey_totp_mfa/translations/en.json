@@ -1,0 +1,43 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "YubiKey TOTP MFA Setup",
+        "description": "Configure native YubiKey OATH-TOTP Multi-Factor Authentication for Home Assistant users.",
+        "data": {
+          "issuer": "Issuer Name (displayed in Yubico Authenticator)",
+          "digits": "TOTP Code Length (Digits)",
+          "period": "Time Step Period (Seconds)",
+          "algorithm": "HMAC Hash Algorithm (SHA1 recommended for YubiKey)",
+          "skew_windows": "Clock-Drift Tolerance (± Windows)",
+          "allow_multiple_tokens": "Allow multiple YubiKeys per Home Assistant user",
+          "max_attempts": "Max Failed Attempts Before Lockout",
+          "lockout_seconds": "Lockout Duration (Seconds)"
+        }
+      }
+    },
+    "error": {
+      "invalid_issuer": "Issuer name must not be empty or contain colons (:)."
+    },
+    "abort": {
+      "single_instance_allowed": "YubiKey TOTP MFA Authentication is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "YubiKey TOTP MFA Options",
+        "data": {
+          "issuer": "Issuer Name (displayed in Yubico Authenticator)",
+          "digits": "TOTP Code Length (Digits)",
+          "period": "Time Step Period (Seconds)",
+          "algorithm": "HMAC Hash Algorithm",
+          "skew_windows": "Clock-Drift Tolerance (± Windows)",
+          "allow_multiple_tokens": "Allow multiple YubiKeys per Home Assistant user",
+          "max_attempts": "Max Failed Attempts Before Lockout",
+          "lockout_seconds": "Lockout Duration (Seconds)"
+        }
+      }
+    }
+  }
+}

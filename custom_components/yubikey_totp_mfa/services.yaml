@@ -1,0 +1,29 @@
+list_tokens:
+  name: List Enrolled YubiKey TOTP Tokens
+  description: Lists enrolled YubiKey OATH-TOTP credentials without exposing secrets.
+  fields:
+    user_id:
+      name: Home Assistant User ID
+      description: Optional filter by Home Assistant user ID.
+      selector:
+        text:
+
+revoke_token:
+  name: Revoke YubiKey TOTP Token
+  description: Deletes a specific enrolled YubiKey TOTP token by its token ID.
+  fields:
+    token_id:
+      name: Token ID
+      required: true
+      selector:
+        text:
+
+reset_lockout:
+  name: Reset MFA Lockout
+  description: Clears temporary brute-force lockout for a Home Assistant user.
+  fields:
+    user_id:
+      name: Home Assistant User ID
+      required: true
+      selector:
+        text:

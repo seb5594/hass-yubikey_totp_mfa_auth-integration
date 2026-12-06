@@ -1,0 +1,152 @@
+"""Layer 4: Home Assistant Integration Entrypoint for YubiKey TOTP MFA."""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
+from homeassistant.helpers import config_validation as cv
+
+from .application import TotpMfaService
+from .const import (
+    CONF_ALGORITHM,
+    CONF_ALLOW_MULTIPLE_TOKENS,
+    CONF_DIGITS,
+    CONF_ISSUER,
+    CONF_LOCKOUT_SECONDS,
+    CONF_MAX_ATTEMPTS,
+    CONF_PERIOD,
+    CONF_SKEW_WINDOWS,
+    DATA_MODULE,
+    DATA_REPOSITORY,
+    DATA_SERVICE,
+    DEFAULT_ALGORITHM,
+    DEFAULT_ALLOW_MULTIPLE_TOKENS,
+    DEFAULT_DIGITS,
+    DEFAULT_ISSUER,
+    DEFAULT_LOCKOUT_SECONDS,
+    DEFAULT_MAX_ATTEMPTS,
+    DEFAULT_PERIOD,
+    DEFAULT_SKEW_WINDOWS,
+    DOMAIN,
+    MFA_MODULE_ID,
+)
+from .domain import TotpConfig
+from .infrastructure import TotpCredentialRepository
+from .mfa_module import YubiKeyTotpMfaModule
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def _build_totp_config(cfg: dict[str, Any]) -> TotpConfig:
+    return TotpConfig(
+        issuer=str(cfg.get(CONF_ISSUER, DEFAULT_ISSUER)),
+        digits=int(cfg.get(CONF_DIGITS, DEFAULT_DIGITS)),
+        period=int(cfg.get(CONF_PERIOD, DEFAULT_PERIOD)),
+        algorithm=str(cfg.get(CONF_ALGORITHM, DEFAULT_ALGORITHM)),
+        skew_windows=int(cfg.get(CONF_SKEW_WINDOWS, DEFAULT_SKEW_WINDOWS)),
+        allow_multiple_tokens=bool(
+            cfg.get(CONF_ALLOW_MULTIPLE_TOKENS, DEFAULT_ALLOW_MULTIPLE_TOKENS)
+        ),
+        max_attempts=int(cfg.get(CONF_MAX_ATTEMPTS, DEFAULT_MAX_ATTEMPTS)),
+        lockout_seconds=int(cfg.get(CONF_LOCKOUT_SECONDS, DEFAULT_LOCKOUT_SECONDS)),
+    )
+
+
+def _register_mfa_module(
+    hass: HomeAssistant, service: TotpMfaService
+) -> YubiKeyTotpMfaModule:
+    """Dynamically attach YubiKeyTotpMfaModule to hass.auth without YAML config."""
+    mfa_modules: dict[str, Any] = getattr(hass.auth, "_mfa_modules", {})
+    module = YubiKeyTotpMfaModule(
+        hass=hass,
+        config={"type": MFA_MODULE_ID},
+        service=service,
+    )
+    mfa_modules[MFA_MODULE_ID] = module
+    _LOGGER.info("Registered native Home Assistant MFA module '%s'", MFA_MODULE_ID)
+    return module
+
+
+def _unregister_mfa_module(hass: HomeAssistant) -> None:
+    mfa_modules: dict[str, Any] = getattr(hass.auth, "_mfa_modules", {})
+    mfa_modules.pop(MFA_MODULE_ID, None)
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Set up YubiKey TOTP MFA Authentication from a ConfigEntry."""
+    domain_data = hass.data.setdefault(DOMAIN, {})
+    cfg = {**entry.data, **entry.options}
+    totp_config = _build_totp_config(cfg)
+
+    repository: TotpCredentialRepository = (
+        domain_data.get(DATA_REPOSITORY) or TotpCredentialRepository(hass)
+    )
+    await repository.async_load()
+
+    service = TotpMfaService(repository=repository, config=totp_config)
+    module = _register_mfa_module(hass, service)
+
+    domain_data[DATA_REPOSITORY] = repository
+    domain_data[DATA_SERVICE] = service
+    domain_data[DATA_MODULE] = module
+
+    async def handle_list_tokens(call: ServiceCall) -> ServiceResponse:
+        user_id = call.data.get("user_id")
+        tokens = (
+            service.list_user_tokens(user_id)
+            if user_id
+            else service.list_all_tokens()
+        )
+        return {"tokens": [t.to_public_dict() for t in tokens]}
+
+    async def handle_revoke_token(call: ServiceCall) -> None:
+        await service.revoke_token(token_id=call.data["token_id"])
+
+    async def handle_reset_lockout(call: ServiceCall) -> None:
+        service.reset_lockout(user_id=call.data["user_id"])
+
+    if not hass.services.has_service(DOMAIN, "list_tokens"):
+        hass.services.async_register(
+            DOMAIN,
+            "list_tokens",
+            handle_list_tokens,
+            schema=vol.Schema({vol.Optional("user_id"): cv.string}),
+            supports_response=SupportsResponse.ONLY,
+        )
+
+    if not hass.services.has_service(DOMAIN, "revoke_token"):
+        hass.services.async_register(
+            DOMAIN,
+            "revoke_token",
+            handle_revoke_token,
+            schema=vol.Schema({vol.Required("token_id"): cv.string}),
+        )
+
+    if not hass.services.has_service(DOMAIN, "reset_lockout"):
+        hass.services.async_register(
+            DOMAIN,
+            "reset_lockout",
+            handle_reset_lockout,
+            schema=vol.Schema({vol.Required("user_id"): cv.string}),
+        )
+
+    entry.async_on_unload(entry.add_update_listener(_async_reload_entry))
+    return True
+
+
+async def _async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Unload YubiKey TOTP MFA Authentication cleanly."""
+    _unregister_mfa_module(hass)
+    hass.services.async_remove(DOMAIN, "list_tokens")
+    hass.services.async_remove(DOMAIN, "revoke_token")
+    hass.services.async_remove(DOMAIN, "reset_lockout")
+    return True
