@@ -7,8 +7,10 @@ import struct
 from pathlib import Path
 from typing import Any
 
-from custom_components.yubikey_totp_mfa import _build_totp_config
-from custom_components.yubikey_totp_mfa import _service_response_mode
+from custom_components.yubikey_totp_mfa import (
+    _build_totp_config,
+    _service_response_mode,
+)
 from custom_components.yubikey_totp_mfa.const import DOMAIN
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -86,6 +88,6 @@ def test_service_response_mode_is_optional_on_older_core() -> None:
         ONLY = object()
 
     assert _service_response_mode(object()) is None
-    assert _service_response_mode(type("Core", (), {"SupportsResponse": SupportsResponse})) is (
-        SupportsResponse.ONLY
-    )
+    assert _service_response_mode(
+        type("Core", (), {"SupportsResponse": SupportsResponse})
+    ) is (SupportsResponse.ONLY)

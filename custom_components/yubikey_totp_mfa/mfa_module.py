@@ -1,4 +1,4 @@
-"""Layer 4: Native Home Assistant MultiFactorAuthModule & SetupFlow for YubiKey TOTP."""
+"""Layer 4: Native Home Assistant MFA module for YubiKey OTP."""
 
 from __future__ import annotations
 
@@ -21,14 +21,20 @@ from homeassistant.data_entry_flow import FlowResult
 
 from .application import TotpMfaService
 from .const import MFA_MODULE_ID, MFA_MODULE_NAME
-from .domain import MfaDomainError, MfaLockoutError, PendingEnrollment
+from .domain import (
+    MfaCredentialAlreadyEnrolledError,
+    MfaDomainError,
+    MfaLockoutError,
+    MfaVerifierUnavailableError,
+    PendingEnrollment,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
 
 @MULTI_FACTOR_AUTH_MODULES.register(MFA_MODULE_ID)
 class YubiKeyTotpMfaModule(MultiFactorAuthModule):
-    """Native Home Assistant Multi-Factor Authentication Module for YubiKey OATH-TOTP."""
+    """Native Home Assistant MFA module for OATH-TOTP and Yubico OTP."""
 
     DEFAULT_TITLE = MFA_MODULE_NAME
     MAX_RETRY_TIME = 5
@@ -48,32 +54,30 @@ class YubiKeyTotpMfaModule(MultiFactorAuthModule):
         return schema.Schema({schema.Required("code"): str})
 
     async def async_setup_flow(self, user_id: str) -> SetupFlow:
-        """Return user profile enrollment flow for adding a YubiKey TOTP slot."""
+        """Return the profile flow for enrolling a TOTP or Yubico OTP credential."""
         return YubiKeyTotpSetupFlow(self, self.input_schema, user_id)
 
     async def async_setup_user(self, user_id: str, setup_data: Any) -> Any:
-        """Finalize enrollment once SetupFlow confirms the first YubiKey TOTP code."""
+        """Finalize enrollment after its first valid code has been confirmed."""
         return setup_data
 
     async def async_depose_user(self, user_id: str) -> None:
-        """Remove all enrolled YubiKey TOTP tokens when user disables this MFA module."""
+        """Remove all enrolled YubiKey credentials when the user disables this module."""
         if self.service is None:
             return
         for token in list(self.service.list_user_tokens(user_id)):
             await self.service.revoke_token(token.token_id, user_id=user_id)
 
     async def async_is_user_setup(self, user_id: str) -> bool:
-        """Return True if the user has at least one enrolled YubiKey TOTP token."""
+        """Return True if the user has at least one enrolled YubiKey credential."""
         if self.service is None:
             return False
         return self.service.has_enrolled_tokens(user_id)
 
-    async def async_validate(
-        self, user_id: str, user_input: dict[str, Any]
-    ) -> bool:
-        """Validate 6/8-digit YubiKey TOTP code during Home Assistant login."""
+    async def async_validate(self, user_id: str, user_input: dict[str, Any]) -> bool:
+        """Validate OATH-TOTP or a 44-character Yubico OTP during Home Assistant login."""
         if self.service is None:
-            _LOGGER.error("YubiKey TOTP MFA service is not initialized")
+            _LOGGER.error("YubiKey MFA service is not initialized")
             return False
 
         code = str(user_input.get("code", "")).strip()
@@ -82,13 +86,21 @@ class YubiKeyTotpMfaModule(MultiFactorAuthModule):
         except MfaLockoutError as err:
             _LOGGER.warning("MFA lockout active for user %s: %s", user_id, err)
             return False
+        except MfaVerifierUnavailableError:
+            _LOGGER.warning(
+                "YubiCloud is unavailable while validating YubiKey OTP for user %s",
+                user_id,
+            )
+            return False
         except MfaDomainError as err:
-            _LOGGER.warning("Could not validate YubiKey TOTP for user %s: %s", user_id, err)
+            _LOGGER.warning(
+                "Could not validate YubiKey OTP for user %s: %s", user_id, err
+            )
             return False
 
 
 class YubiKeyTotpSetupFlow(SetupFlow):
-    """Interactive Home Assistant Profile SetupFlow displaying QR code & Base32 secret."""
+    """Interactive enrollment flow for OATH-TOTP and touch-triggered Yubico OTP."""
 
     def __init__(
         self,
@@ -103,7 +115,7 @@ class YubiKeyTotpSetupFlow(SetupFlow):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
-        """Display QR code for Yubico Authenticator (USB / NFC) and verify first OTP code."""
+        """Show both enrollment routes and accept the selected YubiKey OTP format."""
         if self._module.service is None:
             return self.async_abort(reason="service_not_ready")
 
@@ -111,7 +123,7 @@ class YubiKeyTotpSetupFlow(SetupFlow):
 
         if self._enrollment is None:
             user = await self._module.hass.auth.async_get_user(self._user_id)
-            username = (user.name if user and user.name else self._user_id)
+            username = user.name if user and user.name else self._user_id
             try:
                 self._enrollment = self._module.service.begin_enrollment(
                     user_id=self._user_id,
@@ -134,6 +146,10 @@ class YubiKeyTotpSetupFlow(SetupFlow):
                     title=credential.label,
                     data={"token_id": credential.token_id},
                 )
+            except MfaCredentialAlreadyEnrolledError:
+                errors["base"] = "key_already_enrolled"
+            except MfaVerifierUnavailableError:
+                errors["base"] = "verification_service_unavailable"
             except MfaDomainError:
                 errors["base"] = "invalid_code"
 
@@ -154,5 +170,6 @@ class YubiKeyTotpSetupFlow(SetupFlow):
                 "code": self._enrollment.secret_b32,
                 "otpauth_uri": self._enrollment.otpauth_uri,
                 "yubico_authenticator_url": "https://www.yubico.com/products/yubico-authenticator/",
+                "yubico_api_key_url": "https://upgrade.yubico.com/getapikey/",
             },
         )

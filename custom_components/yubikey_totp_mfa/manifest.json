@@ -1,6 +1,6 @@
 {
   "domain": "yubikey_totp_mfa",
-  "name": "YubiKey TOTP MFA Authentication",
+  "name": "YubiKey OTP MFA Authentication",
   "categories": ["security_safety"],
   "codeowners": ["@seb5594"],
   "config_flow": true,

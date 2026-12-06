@@ -1,5 +1,5 @@
 {
-  "name": "YubiKey TOTP MFA Authentication",
+  "name": "YubiKey OTP MFA Authentication",
   "render_readme": true,
   "homeassistant": "2021.11.5",
   "zip_release": true,

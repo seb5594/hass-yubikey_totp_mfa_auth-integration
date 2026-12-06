@@ -80,6 +80,14 @@ class TotpCredentialRepository:
         token.last_used_at = datetime.now(timezone.utc).isoformat()
         await self.async_save()
 
+    async def async_mark_used(self, token_id: str) -> None:
+        """Record use of a verifier-managed OTP without a local time-step counter."""
+        token = self._tokens.get(token_id)
+        if token is None:
+            return
+        token.last_used_at = datetime.now(timezone.utc).isoformat()
+        await self.async_save()
+
     async def async_remove(self, token_id: str, user_id: str | None = None) -> bool:
         token = self._tokens.get(token_id)
         if token is None:

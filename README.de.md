@@ -2,27 +2,27 @@
 
 ## Worum geht's?
 
-Du möchtest deinen Home-Assistant-Login mit einem YubiKey absichern, den du ohnehin nutzt? Diese Integration ergänzt die eingebaute Multi-Faktor-Authentifizierung (MFA) um **YubiKey OATH-TOTP**. Dein Passwort bleibt der erste Schritt; danach gibst du den aktuellen Einmalcode vom Schlüssel ein.
+Du möchtest deinen Home-Assistant-Login mit einem YubiKey absichern, den du ohnehin nutzt? Diese Integration ergänzt die eingebaute Multi-Faktor-Authentifizierung (MFA) um zwei Verfahren: **OATH-TOTP** (den bekannten 6- oder 8-stelligen Code) und **Yubico OTP** (den 44-stelligen Code, den ältere Schlüssel nach Berührung eintippen). Dein Passwort bleibt der erste Schritt; danach gibst du den Einmalcode deines Schlüssels ein.
 
-Das TOTP-Geheimnis liegt auf dem YubiKey. **Yubico Authenticator** liest den Zugang per USB oder NFC aus und zeigt den aktuellen Code an. Home Assistant prüft den Code lokal und muss selbst nie mit einem USB- oder NFC-Schlüssel verbunden sein.
+OATH-TOTP bleibt lokal: **Yubico Authenticator** liest den Zugang per USB oder NFC aus, zeigt den kurzen Code an und Home Assistant prüft ihn direkt. Das ältere 44-stellige Yubico OTP funktioniert anders: Home Assistant sendet den Einmalcode zur Prüfung **per HTTPS an YubiCloud**. Für keines der Verfahren muss Home Assistant selbst mit dem USB- oder NFC-Schlüssel verbunden sein.
 
 ## Schnell eingerichtet
 
 1. Ab Home Assistant **2026.11** fügst du das Repository im integrierten Marketplace hinzu. Bei älteren Versionen nutzt du den HACS-Button oben oder fügst es unter **HACS → Integrationen → Benutzerdefinierte Repositories** mit der Kategorie **Integration** hinzu.
-2. Öffne **Einstellungen → Geräte & Dienste → Integration hinzufügen** und wähle **YubiKey TOTP MFA Authentication**. Die Voreinstellungen passen für die meisten YubiKeys; du kannst sie erst einmal so lassen.
-3. Öffne **Profil → Sicherheit → Multi-Faktor-Authentifizierungsmodule** und aktiviere **YubiKey TOTP**.
-4. Öffne **Yubico Authenticator**, scanne den QR-Code und speichere den Zugang auf deinem YubiKey. Wenn das Scannen gerade nicht klappt, gib den Einrichtungsschlüssel unter dem QR-Code ein.
-5. Gib den aktuellen Code aus Yubico Authenticator ein. Fertig.
+2. Öffne **Einstellungen → Geräte & Dienste → Integration hinzufügen** und wähle **YubiKey OTP MFA Authentication**. Die Voreinstellungen aktivieren das Offline-Verfahren OATH-TOTP und passen für die meisten Schlüssel.
+3. Wenn dein Schlüssel nach Berührung einen 44-stelligen OTP eintippt, öffne die Integrationsoptionen und aktiviere Yubico OTP. Trage die Client-ID und den API-Schlüssel von [Yubicos API-Schlüsselseite](https://upgrade.yubico.com/getapikey/) ein. Der OTP-Slot des Schlüssels muss für YubiCloud eingerichtet sein; ein Schlüssel für einen privaten Prüfserver funktioniert nicht mit YubiCloud.
+4. Öffne **Profil → Sicherheit → Multi-Faktor-Authentifizierungsmodule** und aktiviere **YubiKey MFA**.
+5. Füge einen Schlüssel hinzu und wähle dein Verfahren: Scanne den QR-Code mit Yubico Authenticator für OATH-TOTP oder berühre deinen für YubiCloud eingerichteten OTP-Schlüssel und gib alle 44 Zeichen ein. Fertig.
 
 Du möchtest einen Ersatzschlüssel? Lass **Mehrere YubiKeys erlauben** aktiviert und registriere den zweiten Schlüssel als eigenen Zugang.
 
 ## So läuft die Anmeldung
 
 1. Melde dich wie gewohnt mit deinem Home-Assistant-Passwort an.
-2. Öffne Yubico Authenticator mit angeschlossenem oder in der Nähe befindlichem Schlüssel und lies den aktuellen Code ab.
-3. Gib den Code auf der Home-Assistant-Anmeldeseite ein.
+2. Für OATH-TOTP liest du den aktuellen 6- oder 8-stelligen Code in Yubico Authenticator ab. Für Yubico OTP berührst du den Schlüssel und lässt ihn den vollständigen 44-stelligen Code eintippen.
+3. Gib den Code auf der Home-Assistant-Anmeldeseite ein. Nur Yubico OTP wird bei YubiCloud geprüft; kurze OATH-Codes bleiben lokal.
 
-Home Assistant spricht bei der Anmeldung nicht mit dem Schlüssel. Es prüft nur den Code. Bei vertrauenswürdigen Netzwerken wird MFA nicht abgefragt.
+Bei vertrauenswürdigen Netzwerken wird MFA nicht abgefragt.
 
 ## Einstellungen
 
@@ -37,6 +37,7 @@ In den Optionen der Integration kannst du alles jederzeit anpassen:
 | Zeittoleranz | 1 Schritt | Erlaubt einen kleinen Uhrzeitunterschied von ungefähr 30 Sekunden. |
 | Mehrere Schlüssel | Ein | Jeder Benutzer kann einen Ersatzschlüssel registrieren. |
 | Fehlversuche | 5 | Falsche Codes führen zu einer vorübergehenden, schrittweise längeren Sperre. |
+| Yubico OTP | Aus | Aktiviert die Prüfung der berührungsgesteuerten 44-stelligen Codes über YubiCloud. Benötigt eine Yubico-Client-ID und einen API-Schlüssel. |
 
 Die Uhr von Home Assistant sollte stimmen. Wenn ein Code wiederholt fehlschlägt, prüfe auch die Uhr des Geräts, auf dem Yubico Authenticator läuft.
 
@@ -52,9 +53,9 @@ Das sind Verwaltungsdienste. Auf älteren Core-Versionen ohne Service-Antworten 
 
 ## Schlüssel und gespeicherte Daten
 
-QR-Code und Einrichtungsschlüssel enthalten das gemeinsame TOTP-Geheimnis. Behandle beides wie ein Passwort und schließe den Einrichtungsdialog nach der Registrierung. Registriere einen Ersatzschlüssel, bevor du ihn brauchst. Wenn du YubiKey TOTP für einen Benutzer deaktivierst, löscht Home Assistant alle für diesen Benutzer gespeicherten Schlüssel. Sorge deshalb für eine weitere funktionierende Anmeldemöglichkeit.
+QR-Code und Einrichtungsschlüssel enthalten das gemeinsame TOTP-Geheimnis. Behandle beides wie ein Passwort und schließe den Einrichtungsdialog nach der Registrierung. Bei Yubico OTP speichert Home Assistant nur die öffentliche Schlüssel-ID, nicht das private OTP-Geheimnis. Registriere einen Ersatzschlüssel, bevor du ihn brauchst. Wenn du YubiKey MFA für einen Benutzer deaktivierst, löscht Home Assistant alle für diesen Benutzer gespeicherten Schlüssel. Sorge deshalb für eine weitere funktionierende Anmeldemöglichkeit.
 
-Home Assistant legt Zugangsdaten und Replay-Zähler im privaten `.storage`-Bereich ab. Diese Integration verschlüsselt die Datei nicht. Schütze deshalb dein Konfigurationsverzeichnis und deine Backups. Tokenlisten enthalten nur Namen und Metadaten, nie das TOTP-Geheimnis.
+Home Assistant speichert TOTP-Zugangsdaten, den YubiCloud-API-Schlüssel und Replay-Zähler in seinem `.storage`-Bereich. Home Assistant verschlüsselt diese Dateien nicht. Schütze deshalb dein Konfigurationsverzeichnis und deine Backups. Tokenlisten enthalten nur Namen und Metadaten, nie das TOTP-Geheimnis oder den API-Schlüssel. Bei Yubico OTP wird der 44-stellige Einmalcode zur Prüfung per HTTPS an Yubico gesendet. Der API-Schlüssel bleibt in Home Assistant und signiert die Anfrage sowie die Antwortprüfung.
 
 ## Kompatibilität
 
