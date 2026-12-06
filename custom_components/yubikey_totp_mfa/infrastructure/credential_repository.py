@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
@@ -10,6 +11,21 @@ from ..domain import TotpCredential
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
+
+
+def _store_constructor_options(store_class: Any) -> dict[str, bool]:
+    """Choose secure Store options supported by this Home Assistant release."""
+    try:
+        parameters = inspect.signature(store_class.__init__).parameters
+    except (TypeError, ValueError):
+        return {}
+
+    options: dict[str, bool] = {}
+    if "private" in parameters:
+        options["private"] = True
+    if "atomic_writes" in parameters:
+        options["atomic_writes"] = True
+    return options
 
 
 class TotpCredentialRepository:
@@ -23,8 +39,7 @@ class TotpCredentialRepository:
                 hass,
                 STORAGE_VERSION,
                 STORAGE_KEY,
-                private=True,
-                atomic_writes=True,
+                **_store_constructor_options(Store),
             )
         self._store = store
         self._tokens: dict[str, TotpCredential] = {}

@@ -1,6 +1,6 @@
 list_tokens:
-  name: List Enrolled YubiKey TOTP Tokens
-  description: Lists enrolled YubiKey OATH-TOTP credentials without exposing secrets.
+  name: List enrolled YubiKeys
+  description: Lists enrolled key metadata on Core releases with service responses. TOTP secrets are never included.
   fields:
     user_id:
       name: Home Assistant User ID
@@ -9,8 +9,8 @@ list_tokens:
         text:
 
 revoke_token:
-  name: Revoke YubiKey TOTP Token
-  description: Deletes a specific enrolled YubiKey TOTP token by its token ID.
+  name: Remove an enrolled YubiKey
+  description: Removes one key by its token ID. On older Core releases, disable YubiKey TOTP in the user profile to remove all of that user's keys.
   fields:
     token_id:
       name: Token ID
@@ -19,7 +19,7 @@ revoke_token:
         text:
 
 reset_lockout:
-  name: Reset MFA Lockout
+  name: Clear an MFA lockout
   description: Clears temporary brute-force lockout for a Home Assistant user.
   fields:
     user_id:

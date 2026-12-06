@@ -1,58 +1,67 @@
 [🇬🇧 English](README.md) · **🇩🇪 Deutsch**
 
-## Überblick
+## Worum geht's?
 
-Diese Custom-Integration ergänzt die integrierte Multi-Faktor-Authentifizierung (MFA) von Home Assistant um **YubiKey OATH-TOTP**. Nach Installation und Einrichtung kann jeder Benutzer im **Profil → Sicherheit → Multi-Faktor-Authentifizierungsmodule** einen Schlüssel registrieren. Nach der Anmeldung mit Passwort fragt Home Assistant den aktuellen TOTP-Code ab.
+Du möchtest deinen Home-Assistant-Login mit einem YubiKey absichern, den du ohnehin nutzt? Diese Integration ergänzt die eingebaute Multi-Faktor-Authentifizierung (MFA) um **YubiKey OATH-TOTP**. Dein Passwort bleibt der erste Schritt; danach gibst du den aktuellen Einmalcode vom Schlüssel ein.
 
-Der YubiKey speichert das TOTP-Geheimnis. Mit **Yubico Authenticator** schreibst du den Zugang per USB oder NFC auf den Schlüssel. Home Assistant prüft beim Login lokal RFC-6238-Codes; während der Anmeldung kommuniziert Home Assistant nicht mit einem USB- oder NFC-Schlüssel.
+Das TOTP-Geheimnis liegt auf dem YubiKey. **Yubico Authenticator** liest den Zugang per USB oder NFC aus und zeigt den aktuellen Code an. Home Assistant prüft den Code lokal und muss selbst nie mit einem USB- oder NFC-Schlüssel verbunden sein.
 
-Enthalten sind:
+## Schnell eingerichtet
 
-- Native Einrichtungs- und Anmeldeabläufe für Home Assistant MFA.
-- Mehrere benannte Schlüssel pro Benutzer mit einzelner Sperrung.
-- 6- oder 8-stellige Codes sowie einstellbare Zeitfenster und HMAC-Algorithmen.
-- Schutz vor wiederverwendeten Codes, auch bei parallelen Anmeldeversuchen.
-- Benutzerbezogene Drosselung mit begrenzter exponentieller Sperrdauer.
-- Private Home-Assistant-Speicherung und Token-Dienste, die keine TOTP-Geheimnisse zurückgeben.
+1. Ab Home Assistant **2026.11** fügst du das Repository im integrierten Marketplace hinzu. Bei älteren Versionen nutzt du den HACS-Button oben oder fügst es unter **HACS → Integrationen → Benutzerdefinierte Repositories** mit der Kategorie **Integration** hinzu.
+2. Öffne **Einstellungen → Geräte & Dienste → Integration hinzufügen** und wähle **YubiKey TOTP MFA Authentication**. Die Voreinstellungen passen für die meisten YubiKeys; du kannst sie erst einmal so lassen.
+3. Öffne **Profil → Sicherheit → Multi-Faktor-Authentifizierungsmodule** und aktiviere **YubiKey TOTP**.
+4. Öffne **Yubico Authenticator**, scanne den QR-Code und speichere den Zugang auf deinem YubiKey. Wenn das Scannen gerade nicht klappt, gib den Einrichtungsschlüssel unter dem QR-Code ein.
+5. Gib den aktuellen Code aus Yubico Authenticator ein. Fertig.
 
-## Voraussetzungen
+Du möchtest einen Ersatzschlüssel? Lass **Mehrere YubiKeys erlauben** aktiviert und registriere den zweiten Schlüssel als eigenen Zugang.
 
-- Home Assistant **2024.4.0 oder neuer**.
-- Der normale Home-Assistant-Anbieter für Benutzername und Passwort muss verfügbar bleiben. Bei vertrauenswürdigen Netzwerken wird MFA nicht abgefragt.
-- Die Systemzeit von Home Assistant und Yubico Authenticator muss synchron sein.
+## So läuft die Anmeldung
 
-## Installation
+1. Melde dich wie gewohnt mit deinem Home-Assistant-Passwort an.
+2. Öffne Yubico Authenticator mit angeschlossenem oder in der Nähe befindlichem Schlüssel und lies den aktuellen Code ab.
+3. Gib den Code auf der Home-Assistant-Anmeldeseite ein.
 
-Ab Home Assistant **2026.11** fügst du das Repository über den integrierten Marketplace mit dem Repository-Link oben hinzu. Bei älteren Versionen fügst du es unter **HACS → Integrationen → Benutzerdefinierte Repositories** mit der Kategorie **Integration** hinzu. Installiere die Integration und öffne danach **Einstellungen → Geräte & Dienste → Integration hinzufügen**. Wähle **YubiKey TOTP MFA Authentication**.
+Home Assistant spricht bei der Anmeldung nicht mit dem Schlüssel. Es prüft nur den Code. Bei vertrauenswürdigen Netzwerken wird MFA nicht abgefragt.
 
-In den Optionen legst du Aussteller, Code-Länge, TOTP-Intervall, Algorithmus, erlaubte Zeitabweichung, Anzahl der Schlüssel pro Benutzer und Sperrregeln fest. Änderungen an `configuration.yaml` sind nicht erforderlich.
+## Einstellungen
 
-## YubiKey registrieren
+In den Optionen der Integration kannst du alles jederzeit anpassen:
 
-1. Öffne in Home Assistant **Profil → Sicherheit**.
-2. Wähle unter **Multi-Faktor-Authentifizierungsmodule** bei **YubiKey TOTP** die Option **Aktivieren**.
-3. Scanne den angezeigten QR-Code mit Yubico Authenticator und speichere den TOTP-Zugang auf deinem YubiKey. Falls das Scannen nicht funktioniert, gib den Einrichtungsschlüssel manuell ein.
-4. Vergib einen Namen und gib zur Bestätigung den aktuellen Code aus Yubico Authenticator ein.
-5. Registriere einen Ersatzschlüssel, falls mehrere Schlüssel erlaubt sind.
+| Einstellung | Vorgabe | Bedeutung |
+| --- | --- | --- |
+| Aussteller | `Home Assistant` | Name neben dem Zugang in Yubico Authenticator. |
+| Codelänge | 6 Stellen | YubiKey OATH-TOTP unterstützt 6 oder 8 Stellen. |
+| Codeintervall | 30 Sekunden | So oft erzeugt der Schlüssel einen neuen Code. |
+| Algorithmus | `SHA1` | Funktioniert mit den meisten YubiKeys und Authenticator-Apps. |
+| Zeittoleranz | 1 Schritt | Erlaubt einen kleinen Uhrzeitunterschied von ungefähr 30 Sekunden. |
+| Mehrere Schlüssel | Ein | Jeder Benutzer kann einen Ersatzschlüssel registrieren. |
+| Fehlversuche | 5 | Falsche Codes führen zu einer vorübergehenden, schrittweise längeren Sperre. |
 
-QR-Code und Einrichtungsschlüssel enthalten das gemeinsame TOTP-Geheimnis. Behandle sie während der Einrichtung wie ein Passwort. Registriere einen Ersatzschlüssel und behalte eine funktionierende Passwort-Anmeldung, bevor du einen Schlüssel entfernst oder MFA deaktivierst. Beim Deaktivieren dieses Moduls werden die registrierten TOTP-Zugänge des Benutzers gelöscht.
+Die Uhr von Home Assistant sollte stimmen. Wenn ein Code wiederholt fehlschlägt, prüfe auch die Uhr des Geräts, auf dem Yubico Authenticator läuft.
 
 ## Dienste
 
-| Dienst | Felder | Beschreibung |
+| Dienst | Felder | Was er tut |
 | --- | --- | --- |
-| `yubikey_totp_mfa.list_tokens` | Optional `user_id` | Listet Token-Metadaten. Ohne `user_id` werden die Schlüssel aller Benutzer angezeigt. Geheimnisse sind nie enthalten. |
-| `yubikey_totp_mfa.revoke_token` | Erforderlich `token_id` | Sperrt den angegebenen Schlüssel. |
-| `yubikey_totp_mfa.reset_lockout` | Erforderlich `user_id` | Hebt die aktive MFA-Sperre des Benutzers auf. |
+| `yubikey_totp_mfa.list_tokens` | Optional `user_id` | Listet Schlüsseldaten ohne TOTP-Geheimnisse. Verfügbar, wenn die Core-Version Service-Antworten unterstützt. |
+| `yubikey_totp_mfa.revoke_token` | `token_id` | Entfernt einen registrierten Schlüssel. |
+| `yubikey_totp_mfa.reset_lockout` | `user_id` | Hebt eine aktive MFA-Sperre des Benutzers auf. |
 
-Die globale Tokenliste und Sperrung sind administrative Aktionen.
+Das sind Verwaltungsdienste. Auf älteren Core-Versionen ohne Service-Antworten kannst du unter **Profil → Sicherheit** das Modul für einen Benutzer deaktivieren. Dabei werden alle seine registrierten Schlüssel gelöscht.
 
-## Speicherung und Kompatibilität
+## Schlüssel und gespeicherte Daten
 
-Geheimnisse und Replay-Zähler liegen im privaten `.storage`-Bereich von Home Assistant. Diese Integration verschlüsselt die Speicherdatei nicht. Schütze daher das Home-Assistant-Konfigurationsverzeichnis und dessen Sicherungen. Die Service-Antworten enthalten keine Geheimnisse.
+QR-Code und Einrichtungsschlüssel enthalten das gemeinsame TOTP-Geheimnis. Behandle beides wie ein Passwort und schließe den Einrichtungsdialog nach der Registrierung. Registriere einen Ersatzschlüssel, bevor du ihn brauchst. Wenn du YubiKey TOTP für einen Benutzer deaktivierst, löscht Home Assistant alle für diesen Benutzer gespeicherten Schlüssel. Sorge deshalb für eine weitere funktionierende Anmeldemöglichkeit.
 
-Home Assistant bietet derzeit keine öffentliche Laufzeitregistrierung für eigene MFA-Module. Diese Integration registriert das Modul deshalb in der aktiven MFA-Modulsammlung und meldet inkompatible Core-Änderungen explizit. Der Kompatibilitäts-Workflow testet die unterstützten Core-Versionen.
+Home Assistant legt Zugangsdaten und Replay-Zähler im privaten `.storage`-Bereich ab. Diese Integration verschlüsselt die Datei nicht. Schütze deshalb dein Konfigurationsverzeichnis und deine Backups. Tokenlisten enthalten nur Namen und Metadaten, nie das TOTP-Geheimnis.
+
+## Kompatibilität
+
+Das eingebaute TOTP-MFA-Modul gibt es seit **Home Assistant Core 0.77.0** ([Quelle im 0.77.0-Release](https://github.com/home-assistant/core/blob/0.77.0/homeassistant/auth/mfa_modules/totp.py)). Diese Integration folgt der rollierenden Kompatibilitätsmatrix der letzten fünf Jahre. Sie beginnt derzeit bei **2021.11.5** und testet monatliche Core-Versionen. Die unterstützte Mindestversion rückt mit dem Zeitfenster weiter.
+
+Home Assistant bietet keine öffentliche Laufzeitregistrierung für eigene MFA-Module. Die Integration registriert sich deshalb in der aktiven MFA-Modulsammlung und prüft, ob Core die erwartete Schnittstelle weiterhin bereitstellt.
 
 ## Entwicklung
 
-Dieses Repository verwendet [seb5594/hass-workflows](https://github.com/seb5594/hass-workflows). Unit-Tests liegen in `tests/`, Integrationstests mit echtem Home-Assistant-Core in `.github/ha_tests/`. Die generierten CI-Workflows führen gemeinsame Integrationsprüfungen, HACS-Validierung, Paketierung und die Core-Kompatibilitätsmatrix aus.
+Unit-Tests liegen in `tests/`, Tests mit echtem Home-Assistant-Core in `.github/ha_tests/`. Die gemeinsamen Workflows prüfen die vollständige Fünfjahresmatrix, HACS, Paketierung und den restlichen Projektstand. Details stehen in [seb5594/hass-workflows](https://github.com/seb5594/hass-workflows).

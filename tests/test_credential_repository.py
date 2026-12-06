@@ -8,7 +8,10 @@ from typing import Any
 import pytest
 
 from custom_components.yubikey_totp_mfa.domain import TotpCredential
-from custom_components.yubikey_totp_mfa.infrastructure import TotpCredentialRepository
+from custom_components.yubikey_totp_mfa.infrastructure.credential_repository import (
+    TotpCredentialRepository,
+    _store_constructor_options,
+)
 
 
 class MemoryStore:
@@ -25,6 +28,22 @@ class MemoryStore:
 
     async def async_remove(self) -> None:
         self.data = None
+
+
+def test_store_options_follow_the_home_assistant_api() -> None:
+    class OlderStore:
+        def __init__(self, hass, version, key, *, private=False):
+            pass
+
+    class CurrentStore:
+        def __init__(self, hass, version, key, *, private=False, atomic_writes=False):
+            pass
+
+    assert _store_constructor_options(OlderStore) == {"private": True}
+    assert _store_constructor_options(CurrentStore) == {
+        "private": True,
+        "atomic_writes": True,
+    }
 
 
 @pytest.mark.asyncio

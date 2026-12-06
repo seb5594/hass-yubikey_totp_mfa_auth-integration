@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from custom_components.yubikey_totp_mfa import _build_totp_config
+from custom_components.yubikey_totp_mfa import _service_response_mode
 from custom_components.yubikey_totp_mfa.const import DOMAIN
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,7 +44,9 @@ def test_manifest_and_hacs_metadata_match_the_published_integration() -> None:
     assert manifest["categories"] == ["security_safety"]
     assert hacs["zip_release"] is True
     assert hacs["filename"] == f"{DOMAIN}.zip"
-    assert hacs["homeassistant"] == "2024.4.0"
+    assert hacs["homeassistant"] == "2021.11.5"
+    compatibility = json.loads((ROOT / ".github" / "ha-compatibility.json").read_text())
+    assert compatibility["five_year"] is True
 
 
 def test_translation_keys_are_complete_and_english_matches_strings() -> None:
@@ -76,3 +79,13 @@ def test_entry_defaults_are_exercisable_without_importing_home_assistant() -> No
     configured = _build_totp_config({"digits": "8", "algorithm": "SHA512"})
     assert configured.digits == 8
     assert configured.algorithm == "SHA512"
+
+
+def test_service_response_mode_is_optional_on_older_core() -> None:
+    class SupportsResponse:
+        ONLY = object()
+
+    assert _service_response_mode(object()) is None
+    assert _service_response_mode(type("Core", (), {"SupportsResponse": SupportsResponse})) is (
+        SupportsResponse.ONLY
+    )

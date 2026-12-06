@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "yubikey_totp_mfa"
 MFA_MODULE_ID = "yubikey_totp_mfa"
-MFA_MODULE_NAME = "YubiKey TOTP Authentication"
+MFA_MODULE_NAME = "YubiKey TOTP"
 
 CONF_ISSUER = "issuer"
 CONF_DIGITS = "digits"

@@ -2,40 +2,62 @@
   "config": {
     "step": {
       "user": {
-        "title": "YubiKey TOTP MFA Setup",
-        "description": "Configure native YubiKey OATH-TOTP Multi-Factor Authentication for Home Assistant users.",
+        "title": "YubiKey TOTP Setup",
+        "description": "Set up YubiKey TOTP for Home Assistant. The defaults work with most keys; you can adjust them if needed.",
         "data": {
-          "issuer": "Issuer Name (displayed in Yubico Authenticator)",
-          "digits": "TOTP Code Length (Digits)",
-          "period": "Time Step Period (Seconds)",
-          "algorithm": "HMAC Hash Algorithm (SHA1 recommended for YubiKey)",
-          "skew_windows": "Clock-Drift Tolerance (± Windows)",
-          "allow_multiple_tokens": "Allow multiple YubiKeys per Home Assistant user",
-          "max_attempts": "Max Failed Attempts Before Lockout",
-          "lockout_seconds": "Lockout Duration (Seconds)"
+          "issuer": "Name shown in Yubico Authenticator",
+          "digits": "One-time code length",
+          "period": "How long each code stays valid",
+          "algorithm": "Code algorithm",
+          "skew_windows": "Clock difference to allow",
+          "allow_multiple_tokens": "Let each user add a spare YubiKey",
+          "max_attempts": "Failed codes before a lockout",
+          "lockout_seconds": "First lockout duration (seconds)"
+        },
+        "data_description": {
+          "issuer": "This name appears next to the credential in your authenticator app. Home Assistant is a good default.",
+          "digits": "Choose 6 or 8 digits. Six digits is the usual setting.",
+          "period": "Choose 15, 30 or 60 seconds. Thirty seconds is the usual setting.",
+          "algorithm": "SHA1 works with most YubiKeys and authenticator apps.",
+          "skew_windows": "Allow a small clock difference, measured in 30-second steps. The default allows one step.",
+          "allow_multiple_tokens": "Turn this on to enroll a second key as a backup.",
+          "max_attempts": "After this many incorrect codes, Home Assistant temporarily blocks MFA attempts.",
+          "lockout_seconds": "Repeated lockouts grow gradually, up to one hour."
         }
       }
     },
     "error": {
-      "invalid_issuer": "Issuer name must not be empty or contain colons (:)."
+      "invalid_issuer": "Enter a name without colons; it appears in the authenticator app."
     },
     "abort": {
-      "single_instance_allowed": "YubiKey TOTP MFA Authentication is already configured."
+      "single_instance_allowed": "YubiKey TOTP MFA Authentication is already configured.",
+      "service_not_ready": "YubiKey TOTP is not ready yet. Reload the page and try again.",
+      "max_tokens_reached": "This user cannot add another key with the current settings. Remove a key or ask an administrator to allow multiple YubiKeys."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "YubiKey TOTP MFA Options",
+        "title": "YubiKey TOTP Options",
         "data": {
-          "issuer": "Issuer Name (displayed in Yubico Authenticator)",
-          "digits": "TOTP Code Length (Digits)",
-          "period": "Time Step Period (Seconds)",
-          "algorithm": "HMAC Hash Algorithm",
-          "skew_windows": "Clock-Drift Tolerance (± Windows)",
-          "allow_multiple_tokens": "Allow multiple YubiKeys per Home Assistant user",
-          "max_attempts": "Max Failed Attempts Before Lockout",
-          "lockout_seconds": "Lockout Duration (Seconds)"
+          "issuer": "Name shown in Yubico Authenticator",
+          "digits": "One-time code length",
+          "period": "How long each code stays valid",
+          "algorithm": "Code algorithm",
+          "skew_windows": "Clock difference to allow",
+          "allow_multiple_tokens": "Let each user add a spare YubiKey",
+          "max_attempts": "Failed codes before a lockout",
+          "lockout_seconds": "First lockout duration (seconds)"
+        },
+        "data_description": {
+          "issuer": "This name appears next to the credential in your authenticator app. Home Assistant is a good default.",
+          "digits": "Choose 6 or 8 digits. Six digits is the usual setting.",
+          "period": "Choose 15, 30 or 60 seconds. Thirty seconds is the usual setting.",
+          "algorithm": "SHA1 works with most YubiKeys and authenticator apps.",
+          "skew_windows": "Allow a small clock difference, measured in 30-second steps. The default allows one step.",
+          "allow_multiple_tokens": "Turn this on to enroll a second key as a backup.",
+          "max_attempts": "After this many incorrect codes, Home Assistant temporarily blocks MFA attempts.",
+          "lockout_seconds": "Repeated lockouts grow gradually, up to one hour."
         }
       }
     }
@@ -45,8 +67,8 @@
       "title": "YubiKey TOTP",
       "step": {
         "init": {
-          "title": "Set up YubiKey TOTP",
-          "description": "Scan this QR code with Yubico Authenticator and save the TOTP credential to your YubiKey. If scanning is unavailable, enter the setup key manually. Enter a code from the key to finish enrollment.\n\n{qr_code}\n\nSetup key: `{code}`",
+          "title": "Enroll your YubiKey",
+          "description": "Open [Yubico Authenticator]({yubico_authenticator_url}), scan the QR code, and save the credential to your YubiKey. You can also enter the setup key manually. Then enter the current code shown by Yubico Authenticator below.\n\n{qr_code}\n\nSetup key: `{code}`",
           "data": {
             "label": "Key name",
             "code": "Verification code"
@@ -54,7 +76,7 @@
         }
       },
       "error": {
-        "invalid_code": "That code is invalid or has already been used. Check the key's clock and try the current code."
+        "invalid_code": "That code did not match. Check the YubiKey's clock and enter the current code shown in Yubico Authenticator."
       }
     }
   }

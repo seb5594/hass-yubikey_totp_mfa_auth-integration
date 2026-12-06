@@ -8,6 +8,7 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.yubikey_totp_mfa.const import DOMAIN, MFA_MODULE_ID
+from custom_components.yubikey_totp_mfa import _service_response_mode
 from custom_components.yubikey_totp_mfa.domain import generate_totp_code
 
 
@@ -43,7 +44,11 @@ async def test_mfa_is_registered_enrolled_verified_and_removed(hass) -> None:
     module = hass.auth.get_auth_mfa_module(MFA_MODULE_ID)
     assert module is not None
     assert module in hass.auth.auth_mfa_modules
-    assert hass.services.has_service(DOMAIN, "list_tokens")
+    from homeassistant import core as ha_core
+
+    assert hass.services.has_service(DOMAIN, "list_tokens") is (
+        _service_response_mode(ha_core) is not None
+    )
 
     user = await hass.auth.async_create_user("YubiKey MFA test user")
     flow = await module.async_setup_flow(user.id)

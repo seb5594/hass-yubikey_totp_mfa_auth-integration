@@ -103,7 +103,7 @@ def _unregister_mfa_module(
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up YubiKey TOTP MFA from a config entry."""
     import voluptuous as vol
-    from homeassistant.core import SupportsResponse
+    from homeassistant import core as ha_core
     from homeassistant.helpers import config_validation as cv
 
     from .application import TotpMfaService
@@ -140,13 +140,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async def handle_reset_lockout(call: Any) -> None:
         service.reset_lockout(user_id=call.data["user_id"])
 
-    if not hass.services.has_service(DOMAIN, "list_tokens"):
+    response_mode = _service_response_mode(ha_core)
+    if response_mode is not None and not hass.services.has_service(DOMAIN, "list_tokens"):
         hass.services.async_register(
             DOMAIN,
             "list_tokens",
             handle_list_tokens,
             schema=vol.Schema({vol.Optional("user_id"): cv.string}),
-            supports_response=SupportsResponse.ONLY,
+            supports_response=response_mode,
         )
 
     if not hass.services.has_service(DOMAIN, "revoke_token"):
@@ -167,6 +168,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     entry.async_on_unload(entry.add_update_listener(_async_reload_entry))
     return True
+
+
+def _service_response_mode(core_module: Any) -> Any | None:
+    """Return Core's response-only mode when this release supports service results."""
+    return getattr(getattr(core_module, "SupportsResponse", None), "ONLY", None)
 
 
 async def _async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:

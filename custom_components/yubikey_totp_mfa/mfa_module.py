@@ -122,7 +122,7 @@ class YubiKeyTotpSetupFlow(SetupFlow):
 
         if user_input is not None:
             code = str(user_input.get("code", "")).strip()
-            label = str(user_input.get("label", "YubiKey 5 NFC")).strip()
+            label = str(user_input.get("label", "YubiKey")).strip()
             try:
                 credential = await self._module.service.complete_enrollment(
                     enrollment_id=self._enrollment.enrollment_id,
@@ -142,7 +142,7 @@ class YubiKeyTotpSetupFlow(SetupFlow):
             step_id="init",
             data_schema=schema.Schema(
                 {
-                    schema.Optional("label", default="YubiKey 5 NFC"): str,
+                    schema.Optional("label", default="YubiKey"): str,
                     schema.Required("code"): str,
                 }
             ),
@@ -153,7 +153,6 @@ class YubiKeyTotpSetupFlow(SetupFlow):
                 ).decode("utf-8"),
                 "code": self._enrollment.secret_b32,
                 "otpauth_uri": self._enrollment.otpauth_uri,
-                "google_authenticator_url": "https://support.google.com/accounts/answer/1066447",
-                "authy_url": "https://authy.com/",
+                "yubico_authenticator_url": "https://www.yubico.com/products/yubico-authenticator/",
             },
         )
