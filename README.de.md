@@ -64,4 +64,4 @@ Home Assistant bietet keine öffentliche Laufzeitregistrierung für eigene MFA-M
 
 ## Entwicklung
 
-Unit-Tests liegen in `tests/`, Tests mit echtem Home-Assistant-Core in `.github/ha_tests/`. Die gemeinsamen Workflows prüfen die vollständige Fünfjahresmatrix, HACS, Paketierung und den restlichen Projektstand. Details stehen in [seb5594/hass-workflows](https://github.com/seb5594/hass-workflows).
+Unit-Tests liegen in `.github/tests/`, Tests mit echtem Home-Assistant-Core in `.github/ha_tests/`. Die gemeinsamen Workflows prüfen die vollständige Fünfjahresmatrix, HACS, Paketierung und den restlichen Projektstand. Details stehen in [seb5594/hass-workflows](https://github.com/seb5594/hass-workflows).

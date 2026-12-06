@@ -84,7 +84,7 @@ Home Assistant does not expose a public runtime registration method for custom M
 
 ## Development
 
-Unit tests live in `tests/`; tests against real Home Assistant Core live in `.github/ha_tests/`. The shared workflows run the full five-year Core matrix, HACS checks, packaging, and the regular project checks. See [seb5594/hass-workflows](https://github.com/seb5594/hass-workflows) for the workflow engine.
+Unit tests live in `.github/tests/`; tests against real Home Assistant Core live in `.github/ha_tests/`. The shared workflows run the full five-year Core matrix, HACS checks, packaging, and the regular project checks. See [seb5594/hass-workflows](https://github.com/seb5594/hass-workflows) for the workflow engine.
 
 <!-- support:begin (generated, shared text) -->
 ## Say thanks ☕

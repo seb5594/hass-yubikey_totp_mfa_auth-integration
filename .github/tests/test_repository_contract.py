@@ -11,7 +11,7 @@ from custom_components.yubikey_totp_mfa import _build_totp_config
 from custom_components.yubikey_totp_mfa import _service_response_mode
 from custom_components.yubikey_totp_mfa.const import DOMAIN
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 COMPONENT = ROOT / "custom_components" / DOMAIN
 
 
