@@ -17,7 +17,10 @@ from homeassistant.auth.mfa_modules import (
     SetupFlow,
 )
 from homeassistant.core import HomeAssistant
-from homeassistant.data_entry_flow import FlowResult
+try:
+    from homeassistant.data_entry_flow import FlowResult
+except ImportError:
+    FlowResult = dict[str, Any]
 
 from .application import TotpMfaService
 from .const import MFA_MODULE_ID, MFA_MODULE_NAME
