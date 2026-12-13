@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=seb5594&amp;repository=hass-yubikey_totp_mfa_auth-integration&amp;category=integration"><img src="https://img.shields.io/static/v1?label=HACS%20%C2%B7%20Marketplace&amp;message=Add%20integration&amp;color=41BDF5&amp;logo=homeassistantcommunitystore&amp;logoColor=white&amp;style=for-the-badge" alt="HACS · Marketplace" height="28"></a>
-  <a href="https://github.com/seb5594/hass-yubikey_totp_mfa_auth-integration/actions/workflows/compat.yml"><img src="https://img.shields.io/static/v1?label=home%20assistant&amp;message=%E2%89%A5%202021.11.5&amp;color=1877A5&amp;style=for-the-badge" alt="home assistant" height="28"></a><br>
+  <a href="https://github.com/seb5594/hass-yubikey_totp_mfa_auth-integration/actions/workflows/compat.yml"><img src="https://img.shields.io/static/v1?label=home%20assistant&amp;message=%E2%89%A5%202021.10.6&amp;color=1877A5&amp;style=for-the-badge" alt="home assistant" height="28"></a><br>
   <a href="https://github.com/seb5594/hass-yubikey_totp_mfa_auth-integration/releases/tag/v1.1.0"><img src="https://img.shields.io/static/v1?label=integration%20version&amp;message=1.1.0&amp;color=1877A5&amp;style=for-the-badge" alt="integration version" height="28"></a>
   <a href="https://github.com/seb5594/hass-yubikey_totp_mfa_auth-integration/releases"><img src="https://img.shields.io/github/downloads/seb5594/hass-yubikey_totp_mfa_auth-integration/v1.1.0/total?label=downloads&amp;color=1877A5&amp;style=for-the-badge" alt="downloads" height="28"></a><br>
   <a href="https://github.com/seb5594/hass-yubikey_totp_mfa_auth-integration/stargazers"><img src="https://img.shields.io/github/stars/seb5594/hass-yubikey_totp_mfa_auth-integration?label=stars&amp;style=flat" alt="stars" height="20"></a>
@@ -79,7 +79,7 @@ Home Assistant stores TOTP credentials, the YubiCloud API key, and replay counte
 
 ## Compatibility
 
-Home Assistant has shipped its own TOTP MFA module since **Core 0.77.0** ([source in the 0.77.0 release](https://github.com/home-assistant/core/blob/0.77.0/homeassistant/auth/mfa_modules/totp.py)). This integration follows the rolling five-year compatibility matrix, currently starting at **2021.11.5**. The matrix tests monthly Core releases, and the supported minimum moves forward with that window.
+Home Assistant has shipped its own TOTP MFA module since **Core 0.77.0** ([source in the 0.77.0 release](https://github.com/home-assistant/core/blob/0.77.0/homeassistant/auth/mfa_modules/totp.py)). This integration follows the rolling compatibility matrix, currently starting at **2021.10.6**. The matrix tests monthly Core releases, and the supported minimum moves forward with that window.
 
 Home Assistant does not expose a public runtime registration method for custom MFA modules. This integration registers with the active MFA module collection and checks that Core still exposes the expected interface.
 
