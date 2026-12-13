@@ -223,7 +223,9 @@ def test_qr_data_uri_contains_the_same_svg_as_the_renderer() -> None:
         "JBSWY3DPEHPK3PXP", account_name="seb5594", issuer="Home Assistant"
     )
     data_uri = render_qr_data_uri(uri)
-    encoded_svg = data_uri.removeprefix("data:image/svg+xml;base64,")
+    prefix = "data:image/svg+xml;base64,"
+    assert data_uri.startswith(prefix)
+    encoded_svg = data_uri[len(prefix) :]
     svg = base64.b64decode(encoded_svg).decode("utf-8")
     assert svg == render_qr_svg(uri)
     assert svg.startswith('<svg xmlns="http://www.w3.org/2000/svg"')
