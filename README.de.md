@@ -59,7 +59,7 @@ Home Assistant speichert TOTP-Zugangsdaten, den YubiCloud-API-Schlüssel und Rep
 
 ## Kompatibilität
 
-Das eingebaute TOTP-MFA-Modul gibt es seit **Home Assistant Core 0.77.0** ([Quelle im 0.77.0-Release](https://github.com/home-assistant/core/blob/0.77.0/homeassistant/auth/mfa_modules/totp.py)). Diese Integration folgt der rollierenden Kompatibilitätsmatrix der letzten fünf Jahre. Sie beginnt derzeit bei **2021.11.5** und testet monatliche Core-Versionen. Die unterstützte Mindestversion rückt mit dem Zeitfenster weiter.
+Das eingebaute TOTP-MFA-Modul gibt es seit **Home Assistant Core 0.77.0** ([Quelle im 0.77.0-Release](https://github.com/home-assistant/core/blob/0.77.0/homeassistant/auth/mfa_modules/totp.py)). Diese Integration folgt der rollierenden Kompatibilitätsmatrix. Sie beginnt derzeit bei **2021.1.5** und testet monatliche Core-Versionen. Die unterstützte Mindestversion rückt mit dem Zeitfenster weiter.
 
 Home Assistant bietet keine öffentliche Laufzeitregistrierung für eigene MFA-Module. Die Integration registriert sich deshalb in der aktiven MFA-Modulsammlung und prüft, ob Core die erwartete Schnittstelle weiterhin bereitstellt.
 
