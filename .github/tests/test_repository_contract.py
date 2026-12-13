@@ -46,7 +46,7 @@ def test_manifest_and_hacs_metadata_match_the_published_integration() -> None:
     assert manifest["categories"] == ["security_safety"]
     assert hacs["zip_release"] is True
     assert hacs["filename"] == f"{DOMAIN}.zip"
-    assert hacs["homeassistant"] == "2021.11.5"
+    assert hacs["homeassistant"] == "2021.1.5"
     compatibility = json.loads((ROOT / ".github" / "ha-compatibility.json").read_text())
     assert compatibility["five_year"] is True
 
