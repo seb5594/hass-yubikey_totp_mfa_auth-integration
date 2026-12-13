@@ -9,10 +9,14 @@ import pytest
 
 pytest.importorskip("pytest_homeassistant_custom_component")
 
-from homeassistant.config_entries import ConfigEntryState  # noqa: E402
 from pytest_homeassistant_custom_component.common import MockConfigEntry  # noqa: E402
 
 from custom_components.yubikey_totp_mfa.const import DOMAIN  # noqa: E402
+
+
+def _state_value(state):
+    """Return the stable string value across old and new Core states."""
+    return getattr(state, "value", state)
 
 
 async def test_user_flow_creates_one_entry_and_refuses_duplicates(hass):
@@ -29,6 +33,6 @@ async def test_entry_loads_and_unloads(hass):
     entry = MockConfigEntry(domain=DOMAIN)
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
-    assert entry.state is ConfigEntryState.LOADED
+    assert _state_value(entry.state) == "loaded"
     assert await hass.config_entries.async_unload(entry.entry_id)
-    assert entry.state is ConfigEntryState.NOT_LOADED
+    assert _state_value(entry.state) == "not_loaded"
