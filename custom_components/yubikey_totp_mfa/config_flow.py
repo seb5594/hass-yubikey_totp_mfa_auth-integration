@@ -12,7 +12,7 @@ from homeassistant.core import callback
 try:
     from homeassistant.data_entry_flow import FlowResult
 except ImportError:
-    FlowResult = dict[str, Any]
+    FlowResult = dict
 
 from .const import (
     CONF_ALGORITHM,

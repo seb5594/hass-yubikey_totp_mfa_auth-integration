@@ -20,7 +20,7 @@ from homeassistant.core import HomeAssistant
 try:
     from homeassistant.data_entry_flow import FlowResult
 except ImportError:
-    FlowResult = dict[str, Any]
+    FlowResult = dict
 
 from .application import TotpMfaService
 from .const import MFA_MODULE_ID, MFA_MODULE_NAME
