@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import struct
 from pathlib import Path
 from typing import Any
@@ -46,7 +47,11 @@ def test_manifest_and_hacs_metadata_match_the_published_integration() -> None:
     assert manifest["categories"] == ["security_safety"]
     assert hacs["zip_release"] is True
     assert hacs["filename"] == f"{DOMAIN}.zip"
-    assert hacs["homeassistant"] == "2021.10.6"
+    # Compatibility CI tests the declared minimum and may update it automatically.
+    # Require a canonical stable version here, not a second hard-coded minimum.
+    minimum = hacs["homeassistant"]
+    assert isinstance(minimum, str)
+    assert re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", minimum)
     compatibility = json.loads((ROOT / ".github" / "ha-compatibility.json").read_text())
     assert compatibility["five_year"] is True
 
